@@ -45,7 +45,7 @@
 ### 方式一：npm（推荐）
 
 1. 在 DSH 侧边栏打开 **插件（Plugins）** → **添加插件 / Add plugin**。
-2. 输入 npm 包：`dsh-magpie-gui@1.0.1`（或 `dsh-magpie-gui` 获取最新版）。
+2. 输入 npm 包：`dsh-magpie-gui@1.0.0`（或 `dsh-magpie-gui` 获取最新版）。
 3. 安装完成后，在插件列表中启用 **Magpie GUI**（包名 `dsh-magpie-gui`），重启 DSH。
 4. 打开侧边栏 **Magpie GUI**，点击右上角齿轮进入「插件设置」，在「引擎操作」中点击「安装引擎」。
 

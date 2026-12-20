@@ -1,6 +1,6 @@
 {
   "name": "dsh-magpie-gui",
-  "version": "1.0.1",
+  "version": "1.0.0",
   "type": "module",
   "description": "Embed the official Magpie Web GUI in DeepSeek Harness, with SHA256-verified engine install, GitHub mirror config, duplicate detection and clean uninstall.",
   "author": {

@@ -45,7 +45,7 @@ Requires DeepSeek Harness (DSH) `0.3.x` (`engines.dsh: ^0.3.0-rc.1`, i.e. ≥ 0.
 ### Option 1: npm (recommended)
 
 1. Open **Plugins** in the DSH sidebar and click **Add plugin**.
-2. Enter the npm package: `dsh-magpie-gui@1.0.1` (or `dsh-magpie-gui` for the latest release).
+2. Enter the npm package: `dsh-magpie-gui@1.0.0` (or `dsh-magpie-gui` for the latest release).
 3. Enable **Magpie GUI** (package name `dsh-magpie-gui`) in the plugin list, then restart DSH.
 4. Open **Magpie GUI** in the sidebar, click the gear button to open **Bundle settings**, and click **Install engine** under engine actions.
 
