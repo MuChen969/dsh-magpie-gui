@@ -93,9 +93,7 @@ window.__ModuleLoader__.load({
       'status.error': '引擎状态异常',
 
       'card.title': '插件设置',
-      'card.notInstalled': '尚未安装内置 Magpie，请点击下方「安装引擎」按钮，程序将经过 SHA-256 校验。',
       'card.notInstalledShort': '尚未安装 Magpie 引擎',
-      'card.installed': 'Magpie 引擎已安装',
       'card.statusTitle': '引擎状态',
       'card.engineName': 'Magpie 引擎',
       'card.engineDesc': '独立实例 · 隔离运行',
@@ -103,8 +101,6 @@ window.__ModuleLoader__.load({
       'card.metaGateway': '网关地址',
       'card.metaIntegration': '模型接入',
       'card.metaIntegrationValue': 'Magpie 模型路由器',
-      'card.running': '运行中',
-      'card.idle': '已就绪',
       'card.actionsTitle': '引擎操作',
       'card.installHint': '从官方 GitHub 下载并校验 Magpie 引擎。',
       'card.toggleEngine': '运行控制',
@@ -180,9 +176,7 @@ window.__ModuleLoader__.load({
       'status.error': 'Engine error',
 
       'card.title': 'Plugin settings',
-      'card.notInstalled': 'The built-in Magpie is not installed yet. Use Install engine below; the download is verified against SHA-256.',
       'card.notInstalledShort': 'Magpie engine is not installed',
-      'card.installed': 'Magpie engine installed',
       'card.statusTitle': 'Engine status',
       'card.engineName': 'Magpie engine',
       'card.engineDesc': 'Isolated instance · runs independently',
@@ -190,8 +184,6 @@ window.__ModuleLoader__.load({
       'card.metaGateway': 'Gateway',
       'card.metaIntegration': 'Model integration',
       'card.metaIntegrationValue': 'Magpie model router',
-      'card.running': 'Running',
-      'card.idle': 'Ready',
       'card.actionsTitle': 'Engine actions',
       'card.installHint': 'Download and verify the Magpie engine from official GitHub.',
       'card.toggleEngine': 'Run control',
@@ -403,7 +395,6 @@ window.__ModuleLoader__.load({
     function sidebarStatus(info, failed) {
       if (!failed && info && info.ok !== false && !info.installed) return null
       const status = cardStatus(info, failed)
-      if (!status) return null
       return { tone: status.sidebarTone, label: t(status.labelKey), ...(status.pulse ? { pulse: true } : {}) }
     }
 
@@ -624,13 +615,6 @@ window.__ModuleLoader__.load({
 @media(hover:hover){.dsh-magpie-btn--danger.dsh-magpie-btn--solid:hover:not(:disabled){filter:brightness(1.08)}}
 
 
-.dsh-magpie-field{display:flex;flex-direction:column;gap:6px;font-size:13px}
-.dsh-magpie-field__label{font-size:13px;font-weight:500;line-height:1.5;color:var(--dsw-alias-label-primary)}
-.dsh-magpie-field__input{box-sizing:border-box;width:100%;height:34px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l4,var(--dsw-alias-border-l2));border-radius:var(--dsw-radius-md,6px);outline:none;background:var(--dsw-alias-bg-layer-1);font:inherit;font-size:13px;line-height:1.5;color:var(--dsw-alias-label-primary)}
-.dsh-magpie-field__input::placeholder{color:var(--dsw-alias-label-dimmed,var(--dsw-alias-label-secondary))}
-.dsh-magpie-field__input:focus{border-color:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary));box-shadow:inset 0 0 0 .5px var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary))}
-.dsh-magpie-field__hint{font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
-@media(pointer:coarse){.dsh-magpie-field__input{font-size:16px}}
 
 
 
@@ -641,13 +625,6 @@ window.__ModuleLoader__.load({
 .dsh-magpie-tag[data-tone='warning']{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 12%,transparent);color:var(--dsw-alias-state-warn-primary)}
 
 
-.dsh-magpie-status{display:flex;align-items:flex-start;gap:12px;padding:14px;border:.5px solid var(--dsw-alias-settings-card-stroke,var(--dsw-alias-border-l2));border-radius:var(--dsw-radius-lg,10px);background:var(--dsw-alias-settings-card-fill,var(--dsw-alias-bg-layer-1))}
-.dsh-magpie-status__check{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 14%,transparent);color:var(--dsw-alias-state-success-primary)}
-.dsh-magpie-status__body{display:flex;flex-direction:column;gap:7px;min-width:0;flex:1}
-.dsh-magpie-status__head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.dsh-magpie-status__title{font-size:14px;font-weight:500;line-height:20px;color:var(--dsw-alias-label-primary)}
-.dsh-magpie-status__meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.dsh-magpie-status__code{padding:1px 7px;border-radius:var(--dsw-radius-sm,5px);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;line-height:18px}
 
 
 .dsh-magpie-notice{display:flex;align-items:flex-start;gap:8px;padding:9px 12px;border-radius:var(--dsw-radius-md,6px);font-size:12px;line-height:1.6}
@@ -670,10 +647,7 @@ window.__ModuleLoader__.load({
 .dsh-magpie-section__title{font-size:14px;font-weight:500;line-height:20px;color:var(--dsw-alias-label-primary)}
 .dsh-magpie-section__desc{font-size:13px;line-height:18px;color:var(--dsw-alias-label-secondary)}
 .dsh-magpie-center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;color:var(--dsw-alias-label-secondary)}
-.dsh-magpie-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .dsh-magpie-list{margin:6px 0 0;padding-left:18px;color:var(--dsw-alias-label-secondary)}
-.dsh-magpie-divider{height:.5px;background:var(--dsw-alias-border-l2);margin:2px 0}
-.dsh-magpie-muted{font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
 
 
 
@@ -683,7 +657,6 @@ window.__ModuleLoader__.load({
 .nset-section{display:flex;flex-direction:column;gap:28px;width:100%;min-width:0;padding:8px 0}
 .nset-section+.nset-section{margin-top:32px}
 .nset-title{margin:0 0 -4px;font-size:18px;line-height:28px;font-weight:500;color:var(--dsw-alias-label-primary)}
-.nset-desc{margin:0;font-size:13px;line-height:20px;color:var(--dsw-alias-label-secondary)}
 .nset-group{display:flex;flex-direction:column;gap:10px;min-width:0}
 .nset-group-title{margin:0;font-size:13px;line-height:22px;font-weight:500;color:var(--dsw-alias-label-primary)}
 
@@ -695,7 +668,6 @@ window.__ModuleLoader__.load({
 .nset-row-title{font-size:14px;line-height:22px;font-weight:400;color:var(--dsw-alias-label-primary)}
 .nset-row-desc{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}
 
-.nset-field{display:flex;flex-direction:column;gap:6px}
 .nset-head{display:flex;align-items:center;gap:8px}
 .nset-label{flex:1;min-width:0;font-size:13px;font-weight:500;line-height:1.5;color:var(--dsw-alias-label-primary)}
 .nset-input{box-sizing:border-box;width:100%;height:34px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md,12px);background:var(--dsw-alias-bg-layer-3);font:inherit;font-size:13px;line-height:1.5;color:var(--dsw-alias-label-primary);outline:none}
@@ -973,12 +945,18 @@ window.__ModuleLoader__.load({
           try {
             const data = await apiPost(`/${action}`, {})
             if (!data.ok) throw new Error(data.error || t(action === 'stop' ? 'error.stopFailed' : 'error.startFailed'))
-            if (action === 'start' && data.state !== 'ready') throw new Error(t('error.startFailed'))
+            if (action === 'start' && data.state !== 'ready') {
+              const notReady = new Error(t('error.startFailed'))
+              notReady.code = 'startFailed'
+              throw notReady
+            }
             await refresh({ silent: true })
             notify('success', stopping ? t('card.stopped') : t('card.started'))
           } catch (err) {
             await refreshStatus(() => aliveRef.current)
-            notify('error', (stopping ? t('card.stopFailed', { error: errText(err) }) : t('card.startFailed', { error: errText(err) })))
+            const detail = errText(err)
+            if (stopping) notify('error', t('card.stopFailed', { error: detail }))
+            else notify('error', err?.code === 'startFailed' ? detail : t('card.startFailed', { error: detail }))
           }
         })
       }
@@ -1169,7 +1147,7 @@ window.__ModuleLoader__.load({
                 ),
                 h('button', {
                   className: btnClass('outline', 'md', 'danger'),
-                  style: dim('uninstall-engine'), disabled: Boolean(busy) || !installed,
+                  style: dim('uninstall-engine'), disabled: Boolean(busy) || (!installed && !installing),
                   'aria-label': t('card.uninstall'), onClick: onUninstallEngine,
                 }, btnLabel('trash', btnContent('uninstall-engine', t('card.uninstall')))),
               ),

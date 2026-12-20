@@ -29,7 +29,7 @@
 | **⚡ Auto-start with DSH** | When installed, the engine starts automatically on every DSH launch; when absent, startup is skipped (no silent download). Manual start/stop and on-demand start when opening the workbench are also supported. |
 | **🔍 Duplicate detection** | Detects only other Magpie plugins inside DSH and warns you, avoiding duplicated resource usage. |
 | **🔗 Models managed by the official integration** | The plugin **does not sync models or write any provider**. The model list is fully managed by Magpie's official "Connect to DeepSeek Harness" feature, avoiding conflicts with the desktop Magpie model setup. |
-| **🧹 Uninstall follows the official lifecycle** | When you remove the plugin from the DSH panel, it listens for the official uninstall event, then stops the child process and cleans the engine binary, private data and mirror config. Updates, disabling, HMR reloads and DSH shutdown never trigger cleanup. After a disable the plugin keeps a dormant watcher, so "disable, then remove" still cleans up. |
+| **🧹 Uninstall follows the official lifecycle** | When you remove the plugin from the DSH panel, it listens for the official uninstall event, then stops the child process and cleans the engine binary, private data and mirror config. Updates, disabling, HMR reloads and DSH shutdown never trigger cleanup. After a disable the plugin keeps a dormant watcher for the lifetime of the current DSH process, so "disable, then remove" cleans up within the same session; if DSH was restarted after disabling, re-enable the plugin once before removing it, or delete the leftover paths manually. |
 
 The UI follows DSH's official design language: controls are built on host tokens and the sidebar icon is a linear stroke matching native entries; the official engine GUI itself is left untouched. All copy is provided through DSH's Client locale service and follows the host language.
 
@@ -55,7 +55,7 @@ Requires a working DeepSeek Harness (DSH).
 3. **Start the engine**: click **Start engine** after the download, or open the sidebar **Magpie GUI** to start it on demand.
 4. **Configure models**: use the official GUI's "Connect to DeepSeek Harness" feature — the official integration writes the `magpie-ai` provider and sets the default model. The plugin never modifies any model routes.
 5. **Uninstall only the engine**: **Uninstall engine** on the settings panel removes the binary and private data but **keeps** the GitHub mirror config, so you can reinstall later. Clicking it while an install is running aborts the download immediately.
-6. **Uninstall the plugin**: remove it from the DSH plugin panel. It cleans `~/.dsh/Magpie-Engine` and `~/.dsh/dsh-magpie-settings.json` automatically, leaving no residue. Cleanup runs after a quiet window of about 1.5 seconds once the removal settles; if DSH exits before that, delete the leftover files manually.
+6. **Uninstall the plugin**: remove it from the DSH plugin panel. It cleans `~/.dsh/Magpie-Engine` and `~/.dsh/dsh-magpie-settings.json` automatically, leaving no residue. Cleanup runs after a quiet window of about 1.5 seconds once the removal settles; if DSH exits before that, delete the leftover files manually. If the plugin was disabled and DSH was restarted in between, the dormant watcher ended with the process: re-enable the plugin once before removing it, or delete those paths manually.
 
 ---
 

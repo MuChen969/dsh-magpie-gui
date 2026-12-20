@@ -346,7 +346,7 @@ export function apply(ctx) {
       if (rejectIfBusy(res)) return
       if (rejectIfReinstalling(res)) return
       const epoch = bumpEpoch()
-      void engine.install({}).then((result) => {
+      void engine.install().then((result) => {
         if (disposed || epoch !== operationEpoch) return
         bumpEpoch()
         ctx.logger?.info?.(`[dsh-magpie] manual install finished: ${result.tag}`)
@@ -412,7 +412,7 @@ export function apply(ctx) {
 
   function engineReadyPayload(s) {
     return s.state === 'ready'
-      ? { ok: true, state: s.state, guiUrl: `${UI_MOUNT}/` }
+      ? { ok: true, state: s.state }
       : { ok: false, code: 'startFailed', state: s.state, error: s.error || 'Magpie engine did not become ready' }
   }
 
@@ -484,12 +484,11 @@ export function apply(ctx) {
       if (!admit(req, res)) return
       if (rejectIfBusy(res)) return
       try {
-        const before = engine.status().state
         const epoch = operationEpoch
         const s = await engine.start()
         if (epochChanged(epoch)) throw new Error('engine changed during start; retry')
         if (s.state !== 'ready') return sendJson(res, 503, engineReadyPayload(s))
-        if (before !== s.state || s.state === 'ready') bumpEpoch()
+        bumpEpoch()
         sendJson(res, 200, engineReadyPayload(s))
       } catch (error) {
         sendJson(res, 503, { ok: false, code: 'startFailed', error: String(error?.message ?? error) })
