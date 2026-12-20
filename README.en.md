@@ -118,8 +118,13 @@ dsh-magpie-gui/
 ├── locale/                # Chinese & English display metadata
 ├── icon.svg               # Plugin icon
 ├── README.md              # Default docs (Chinese, this file's counterpart)
-└── README.en.md           # English docs
+├── README.en.md           # English docs
+└── CHANGELOG.md           # Release history
 ```
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

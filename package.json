@@ -5,6 +5,7 @@
   "description": "Embed the official Magpie Web GUI in DeepSeek Harness, with manual SHA256-verified install, permanent GitHub mirror config and in-DSH duplicate detection; models are managed by Magpie's official integration; bundle removal follows DSH's official plugin lifecycle",
   "author": "MuChen969",
   "license": "MIT",
+  "keywords": ["deepseek-harness", "dsh", "dsh-plugin", "magpie", "magpie-gui", "model-router", "llm-gateway", "gui"],
   "homepage": "https://github.com/MuChen969/dsh-magpie-gui#readme",
   "repository": {
     "type": "git",
@@ -23,7 +24,7 @@
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
-  "files": ["index.js", "magpie-engine.js", "uninstall-watch.js", "client.js", "cordis.patch.yml", "locale/*.json", "docs", "icon.svg", "LICENSE"],
+  "files": ["index.js", "magpie-engine.js", "uninstall-watch.js", "client.js", "cordis.patch.yml", "locale/*.json", "docs", "icon.svg", "LICENSE", "CHANGELOG.md"],
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {

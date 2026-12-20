@@ -118,8 +118,13 @@ dsh-magpie-gui/
 ├── locale/                # 中英文显示元数据
 ├── icon.svg               # 插件图标
 ├── README.md              # 默认说明（中文，本文件）
-└── README.en.md           # 英文说明
+├── README.en.md           # 英文说明
+└── CHANGELOG.md           # 更新记录
 ```
+
+## 更新记录
+
+见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 许可
 
