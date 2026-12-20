@@ -16,6 +16,10 @@ const MAX_DOWNLOAD_BYTES = 300 * 1024 * 1024
 const MAX_HTML_BYTES = 8 * 1024 * 1024
 const MAX_DOWNLOAD_REDIRECTS = 5
 const UPSTREAM_HEADERS_TIMEOUT_MS = 30000
+const OFFICIAL_TIMEOUT_MS = 20000
+const USER_AGENT = 'dsh-magpie'
+const GITHUB_API_HEADERS = { accept: 'application/vnd.github+json', 'user-agent': USER_AGENT }
+const SUMS_HEADERS = { accept: 'application/octet-stream', 'user-agent': USER_AGENT }
 const GITHUB_REDIRECT_HOSTS = new Set([
   'github.com',
   'objects.githubusercontent.com',
@@ -44,6 +48,7 @@ export function validateMirror(input) {
     const u = new URL(s)
     if (u.protocol !== 'https:') return { ok: false, error: 'mirror must use https://' }
     if (u.username || u.password) return { ok: false, error: 'mirror URL must not contain credentials' }
+    if (u.search || u.hash) return { ok: false, error: 'mirror URL must not contain a query string or fragment' }
     if (u.hostname.endsWith('.')) return { ok: false, error: 'mirror host must not end with a dot' }
     const host = u.hostname.toLowerCase()
     const isIpv4 = /^\d+(\.\d+){3}$/.test(host)
@@ -57,11 +62,6 @@ export function validateMirror(input) {
     for (const label of labels) {
       if (!label || label.length > 63 || label.startsWith('-') || label.endsWith('-') || !/^[a-z0-9-]+$/.test(label)) {
         return { ok: false, error: 'mirror host is not a valid domain name' }
-      }
-    }
-    for (let i = 0; i + 3 < labels.length; i++) {
-      if (labels.slice(i, i + 4).every((label) => /^\d{1,3}$/.test(label))) {
-        return { ok: false, error: 'mirror host must be a public domain name, not an IP address' }
       }
     }
     if (/^\d+$/.test(labels[labels.length - 1] ?? '')) return { ok: false, error: 'mirror host must be a public domain name' }
@@ -140,6 +140,10 @@ function embeddedIpv4(high, low) {
   return [(high >> 8) & 0xff, high & 0xff, (low >> 8) & 0xff, low & 0xff].join('.')
 }
 
+function isIpv4Mapped(h) {
+  return h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0xffff
+}
+
 export function isPrivateAddress(address) {
   const value = String(address ?? '').trim()
   if (!value) return true
@@ -149,7 +153,7 @@ export function isPrivateAddress(address) {
     const allZero = h.every((part) => part === 0)
     if (allZero) return true
     if (h.slice(0, 7).every((part) => part === 0) && h[7] === 1) return true
-    if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && (h[5] === 0 || h[5] === 0xffff)) {
+    if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && (h[5] === 0 || isIpv4Mapped(h))) {
       return isPrivateAddress(embeddedIpv4(h[6], h[7]))
     }
     if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0xffff && h[5] === 0) {
@@ -203,7 +207,7 @@ export function isLoopbackAddress(address) {
   const h = parseIpv6(value)
   if (!h) return false
   if (h.slice(0, 7).every((part) => part === 0) && h[7] === 1) return true
-  if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0xffff) {
+  if (isIpv4Mapped(h)) {
     return (h[6] >> 8) === 127
   }
   return false
@@ -292,15 +296,15 @@ function httpsGet(url, { headers = {}, signal, lookup } = {}) {
 async function downloadToFile(url, dest, mirror, {
   connectTimeout = 30000, idleTimeout = 60000, maxBytes = MAX_DOWNLOAD_BYTES, signal, onProgress,
 } = {}) {
+  const target = applyMirror(url, mirror)
+  const hostCheck = await assertMirrorHostPublic(target)
+  if (!hostCheck.ok) throw engineError(hostCheck.reason)
   const controller = new AbortController()
   const onExternalAbort = () => controller.abort()
   if (signal) {
     if (signal.aborted) controller.abort()
     else signal.addEventListener('abort', onExternalAbort, { once: true })
   }
-  const target = applyMirror(url, mirror)
-  const hostCheck = await assertMirrorHostPublic(target)
-  if (!hostCheck.ok) throw engineError(hostCheck.reason)
   let lookup = pinnedLookup(hostCheck.addresses)
   let currentUrl = target
   let idleTimer = null
@@ -314,34 +318,34 @@ async function downloadToFile(url, dest, mirror, {
     if (idleTimer) clearTimeout(idleTimer)
     idleTimer = setTimeout(() => { stalled = true; controller.abort() }, idleTimeout)
   }
-  const requestHeaders = { accept: 'application/octet-stream', 'user-agent': 'dsh-magpie' }
+  const requestHeaders = SUMS_HEADERS
   try {
     connectTimer = setTimeout(() => { timedOut = true; controller.abort() }, connectTimeout)
-    for (let hop = 0; ; hop++) {
+    for (let hop = 0; hop <= MAX_DOWNLOAD_REDIRECTS; hop++) {
       res = await httpsGet(currentUrl, { headers: requestHeaders, signal: controller.signal, lookup })
-      if (res.statusCode >= 300 && res.statusCode < 400) {
-        const location = res.headers.location
-        res.resume()
-        if (!location) throw engineError(`download redirected without a Location header for ${url}`)
-        if (hop >= MAX_DOWNLOAD_REDIRECTS) {
-          throw engineError(`download redirected more than ${MAX_DOWNLOAD_REDIRECTS} times: refusing to follow`)
-        }
-        let next
-        try { next = new URL(location, currentUrl) } catch { throw engineError(`download redirect target is not a URL: ${location}`) }
-        if (next.protocol !== 'https:' || !GITHUB_REDIRECT_HOSTS.has(next.hostname.toLowerCase())) {
-          throw engineError(`download redirected to a non-GitHub host (${next.host}): refusing to follow`)
-        }
-        const nextCheck = await assertMirrorHostPublic(next.href)
-        if (!nextCheck.ok) throw engineError(nextCheck.reason)
-        lookup = pinnedLookup(nextCheck.addresses)
-        currentUrl = next.href
-        continue
+      if (!(res.statusCode >= 300 && res.statusCode < 400)) break
+      const location = res.headers.location
+      res.resume()
+      if (!location) throw engineError(`download redirected without a Location header for ${currentUrl}`)
+      if (hop === MAX_DOWNLOAD_REDIRECTS) {
+        throw engineError(`download redirected more than ${MAX_DOWNLOAD_REDIRECTS} times: refusing to follow`)
       }
-      break
+      let next
+      try { next = new URL(location, currentUrl) } catch { throw engineError(`download redirect target is not a URL: ${location}`) }
+      if (next.protocol !== 'https:') {
+        throw engineError(`download redirected to a non-https URL (${next.host}): refusing to follow`)
+      }
+      if (!GITHUB_REDIRECT_HOSTS.has(next.hostname.toLowerCase())) {
+        throw engineError(`download redirected to a non-GitHub host (${next.host}): refusing to follow`)
+      }
+      const nextCheck = await assertMirrorHostPublic(next.href)
+      if (!nextCheck.ok) throw engineError(nextCheck.reason)
+      lookup = pinnedLookup(nextCheck.addresses)
+      currentUrl = next.href
     }
     if (res.statusCode < 200 || res.statusCode >= 300) {
       res.resume()
-      throw engineError(`download failed: HTTP ${res.statusCode} for ${url}`)
+      throw engineError(`download failed: HTTP ${res.statusCode} for ${currentUrl}`)
     }
     clearTimeout(connectTimer)
     const total = Number(res.headers['content-length'] || 0)
@@ -383,12 +387,8 @@ async function downloadToFile(url, dest, mirror, {
   }
 }
 
-const OFFICIAL_TIMEOUT_MS = 20000
-const GITHUB_API_HEADERS = { accept: 'application/vnd.github+json', 'user-agent': 'dsh-magpie' }
-const SUMS_HEADERS = { accept: 'application/octet-stream', 'user-agent': 'dsh-magpie' }
-
-function officialSignal(signal, timeoutMs = OFFICIAL_TIMEOUT_MS) {
-  const timeout = AbortSignal.timeout(timeoutMs)
+function officialSignal(signal) {
+  const timeout = AbortSignal.timeout(OFFICIAL_TIMEOUT_MS)
   return signal ? AbortSignal.any([signal, timeout]) : timeout
 }
 
@@ -420,28 +420,32 @@ async function fetchOfficialSums(assetUrl, tag, signal) {
   }
 }
 
-async function fetchOfficialSumsForTag(tag, signal) {
+async function lookupOfficialSumsForTag(tag, signal) {
   const candidates = [...new Set([tag, tag.replace(/^v/i, '')])]
   let lastError = null
-  for (const candidate of candidates) {
-    let assetUrl = null
+  const attempt = async (fn) => {
     try {
-      const release = await fetchOfficialJson(`${RELEASES_TAG_API}${encodeURIComponent(candidate)}`, signal)
-      if (release && release.tag_name === candidate) {
-        assetUrl = (release.assets ?? []).find((item) => item.name === 'SHA256SUMS')?.url ?? null
-      }
+      return { value: await fn() }
     } catch (error) {
       if (signal?.aborted) throw error
       lastError = error
-    }
-    try {
-      return await fetchOfficialSums(assetUrl, candidate, signal)
-    } catch (error) {
-      if (signal?.aborted) throw error
-      lastError = error
+      return null
     }
   }
+  for (const candidate of candidates) {
+    const releaseResult = await attempt(() => fetchOfficialJson(`${RELEASES_TAG_API}${encodeURIComponent(candidate)}`, signal))
+    const release = releaseResult?.value
+    const assetUrl = release && release.tag_name === candidate
+      ? ((release.assets ?? []).find((item) => item.name === 'SHA256SUMS')?.url ?? null)
+      : null
+    const sumsResult = await attempt(() => fetchOfficialSums(assetUrl, candidate, signal))
+    if (sumsResult) return sumsResult.value
+  }
   throw lastError ?? engineError(`official SHA256SUMS for ${tag} unavailable`)
+}
+
+function assertCurrent(isCurrent) {
+  if (!isCurrent()) throw engineError('installation superseded')
 }
 
 async function ensureOfficialBinary(binDir, mirror, logger, onProgress, isCurrent = () => true, signal) {
@@ -449,14 +453,14 @@ async function ensureOfficialBinary(binDir, mirror, logger, onProgress, isCurren
   const dest = path.join(binDir, name)
 
   const release = await fetchOfficialJson(RELEASES_API, signal)
-  if (!isCurrent()) throw engineError('installation superseded')
+  assertCurrent(isCurrent)
   const tag = release.tag_name
   const asset = (release.assets ?? []).find((item) => item.name === name)
   if (!asset) throw engineError(`release ${tag} has no asset ${name}`)
 
   const sumsAsset = (release.assets ?? []).find((item) => item.name === 'SHA256SUMS')
   const sums = await fetchOfficialSums(sumsAsset?.url, tag, signal)
-  if (!isCurrent()) throw engineError('installation superseded')
+  assertCurrent(isCurrent)
   const expected = parseSha256Sums(sums, name)
   if (!expected) throw engineError(`no SHA-256 entry for ${name} in official SHA256SUMS`)
 
@@ -475,13 +479,13 @@ async function ensureOfficialBinary(binDir, mirror, logger, onProgress, isCurren
   await fsp.mkdir(binDir, { recursive: true })
   const tmp = path.join(binDir, `.${name}.${randomBytes(12).toString('hex')}.download`)
   try {
-    if (!isCurrent()) throw engineError('installation superseded')
+    assertCurrent(isCurrent)
     const downloaded = await downloadToFile(asset.browser_download_url, tmp, mirror, { onProgress, signal })
     const actual = downloaded.sha256
     if (actual !== expected) {
       throw engineError(`official SHA-256 mismatch for ${name}: got ${actual}, expected ${expected}`)
     }
-    if (!isCurrent()) throw engineError('installation superseded')
+    assertCurrent(isCurrent)
     await fsp.rename(tmp, dest)
     const installed = await sha256File(dest)
     if (installed !== expected) {
@@ -572,7 +576,7 @@ async function verifyInstalledBinary(binary, home, logger) {
   const reportedTag = normalizeVersionTag(reported)
   if (reportedTag && recorded.tag && compareTags(reportedTag, recorded.tag) > 0) {
     try {
-      const sums = await fetchOfficialSumsForTag(reportedTag)
+  const sums = await lookupOfficialSumsForTag(reportedTag)
       const official = parseSha256Sums(sums, path.basename(binary))
       if (!official) {
         return { ok: false, reason: `engine reports ${reportedTag} but the official SHA256SUMS has no entry for ${path.basename(binary)}` }
@@ -691,10 +695,18 @@ const STRIPPED_UPSTREAM_HEADERS = new Set([
 export function proxiedCsp() {
   return `default-src 'self' 'unsafe-inline' data: blob: https: http://127.0.0.1:* http://localhost:* http://[::1]:*; `
     + `object-src 'none'; base-uri 'self'; `
-    + `frame-ancestors *; form-action 'self'`
+    + `frame-ancestors 'self'; form-action 'self'`
 }
 
-const URL_ATTRIBUTES = new Set(['src', 'href', 'action', 'poster', 'data'])
+const URL_ATTRIBUTES = new Set(['src', 'href', 'action', 'formaction', 'xlink:href', 'poster', 'data'])
+const SRCSET_ATTRIBUTES = new Set(['srcset', 'imagesrcset'])
+const RAW_TEXT_TAGS = new Set(['script', 'style', 'textarea', 'title'])
+const TAG_NAME_RE = /^<\s*([A-Za-z][A-Za-z0-9:-]*)/
+
+function readTagName(tag) {
+  const match = TAG_NAME_RE.exec(tag)
+  return match ? match[1].toLowerCase() : ''
+}
 
 function rewriteRootRelative(value, mount) {
   return value.startsWith('/') && !value.startsWith('//') ? `${mount}${value}` : value
@@ -712,10 +724,11 @@ function rewriteStyleUrls(value, mount) {
 }
 
 function rewriteTagAttributes(tag, mount) {
-  const head = /^<\s*[A-Za-z][A-Za-z0-9:-]*/.exec(tag)
-  if (!head) return tag
-  let out = head[0]
-  let i = head[0].length
+  const name = readTagName(tag)
+  if (!name) return tag
+  const openEnd = TAG_NAME_RE.exec(tag)[0].length
+  let out = tag.slice(0, openEnd)
+  let i = openEnd
   const n = tag.length
   while (i < n) {
     const c = tag[i]
@@ -723,12 +736,7 @@ function rewriteTagAttributes(tag, mount) {
     if (/\s/.test(c) || c === '/' || c === '=') { out += c; i++; continue }
     let j = i
     while (j < n && !/[\s=/>]/.test(tag[j])) j++
-    const name = tag.slice(i, j)
-    const lower = name.toLowerCase()
-    const wantsUrl = URL_ATTRIBUTES.has(lower)
-    const wantsSrcset = lower === 'srcset'
-    const wantsStyle = lower === 'style'
-    if (!wantsUrl && !wantsSrcset && !wantsStyle) { out += tag.slice(i, j); i = j; continue }
+    const lower = tag.slice(i, j).toLowerCase()
     let k = j
     while (k < n && /\s/.test(tag[k])) k++
     if (tag[k] !== '=') { out += tag.slice(i, j); i = j; continue }
@@ -749,9 +757,10 @@ function rewriteTagAttributes(tag, mount) {
       next = e
     }
     const raw = tag.slice(valueStart, valueEnd)
-    const rewritten = wantsUrl
-      ? rewriteRootRelative(raw, mount)
-      : wantsSrcset ? rewriteSrcsetValue(raw, mount) : rewriteStyleUrls(raw, mount)
+    let rewritten = raw
+    if (URL_ATTRIBUTES.has(lower)) rewritten = rewriteRootRelative(raw, mount)
+    else if (SRCSET_ATTRIBUTES.has(lower)) rewritten = rewriteSrcsetValue(raw, mount)
+    else if (lower === 'style') rewritten = rewriteStyleUrls(raw, mount)
     out += tag.slice(i, valueStart) + rewritten + (quote && valueEnd < n ? quote : '')
     i = next
   }
@@ -761,7 +770,6 @@ function rewriteTagAttributes(tag, mount) {
 export function rewriteUpstreamHtmlPaths(html, mount) {
   const source = String(html ?? '')
   const n = source.length
-  const rawTextTags = new Set(['script', 'style', 'textarea', 'title'])
   let out = ''
   let i = 0
   while (i < n) {
@@ -769,8 +777,17 @@ export function rewriteUpstreamHtmlPaths(html, mount) {
     if (lt < 0) { out += source.slice(i); break }
     out += source.slice(i, lt)
     if (source.startsWith('<!--', lt)) {
-      const end = source.indexOf('-->', lt + 4)
-      const stop = end < 0 ? n : end + 3
+      let stop
+      if (source.startsWith('<!-->', lt)) stop = lt + 5
+      else if (source.startsWith('<!--->', lt)) stop = lt + 6
+      else {
+        const normal = source.indexOf('-->', lt + 4)
+        const bang = source.indexOf('--!>', lt + 4)
+        let end = -1
+        if (normal >= 0 && (bang < 0 || normal < bang)) end = normal + 3
+        else if (bang >= 0) end = bang + 4
+        stop = end < 0 ? n : end
+      }
       out += source.slice(lt, stop)
       i = stop
       continue
@@ -778,21 +795,22 @@ export function rewriteUpstreamHtmlPaths(html, mount) {
     if (!/[A-Za-z/!?]/.test(source[lt + 1] ?? '')) { out += '<'; i = lt + 1; continue }
     let j = lt + 1
     let quote = ''
+    let prev = ''
     while (j < n) {
       const c = source[j]
       if (quote) { if (c === quote) quote = '' }
-      else if (c === '"' || c === "'") quote = c
+      else if ((c === '"' || c === "'") && prev === '=') quote = c
       else if (c === '>') break
+      if (!/\s/.test(c)) prev = c
       j++
     }
     if (j >= n) { out += source.slice(lt); break }
     const rawTag = source.slice(lt, j + 1)
     out += rewriteTagAttributes(rawTag, mount)
     i = j + 1
-    const nameMatch = /^<\s*([A-Za-z][A-Za-z0-9:-]*)/.exec(rawTag)
-    const tagName = nameMatch ? nameMatch[1].toLowerCase() : ''
-    if (rawTextTags.has(tagName)) {
-      const closeRe = new RegExp(`</${tagName}\\s*>`, 'i')
+    const tagName = readTagName(rawTag)
+    if (RAW_TEXT_TAGS.has(tagName)) {
+      const closeRe = new RegExp(`</${tagName}(?=[\\s/>])[^>]*>`, 'i')
       const match = closeRe.exec(source.slice(i))
       const end = match ? i + match.index : n
       const body = source.slice(i, end)
@@ -861,8 +879,9 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
     const target = child
     if (!target) return
     const pid = target.pid
+    const hasExited = () => target.exitCode !== null || target.signalCode !== null
     if (process.platform === 'win32' && pid) {
-      const alreadyGone = target.exitCode !== null || target.signalCode !== null || !pidAlive(pid)
+      const alreadyGone = hasExited() || !pidAlive(pid)
       if (!alreadyGone) {
         try {
           const { execFile } = await import('node:child_process')
@@ -873,15 +892,15 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
               { timeout: 5000, windowsHide: true }, () => resolve())
           })
         } catch { }
-        if (target.exitCode === null && target.signalCode === null && pidAlive(pid)) {
+        if (!hasExited() && pidAlive(pid)) {
           try { target.kill() } catch { }
         }
       }
       const deadline = Date.now() + 6000
-      while (target.exitCode === null && target.signalCode === null && pidAlive(pid) && Date.now() < deadline) {
+      while (!hasExited() && pidAlive(pid) && Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 150))
       }
-      if (target.exitCode === null && target.signalCode === null && pidAlive(pid)) {
+      if (!hasExited() && pidAlive(pid)) {
         throw engineError(`engine process ${pid} is still running after termination`)
       }
       child = null
@@ -889,11 +908,12 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
     }
     try { target.kill() } catch { }
     await new Promise((resolve) => {
-      if (target.exitCode !== null || target.signalCode !== null) return resolve()
-      const timer = setTimeout(() => { try { target.kill('SIGKILL') } catch {} ; resolve() }, 5000)
-      target.once('exit', () => { clearTimeout(timer); resolve() })
+      if (hasExited()) { resolve(); return }
+      const forceTimer = setTimeout(() => { try { target.kill('SIGKILL') } catch { } }, 5000)
+      const giveUpTimer = setTimeout(() => { clearTimeout(forceTimer); resolve() }, 8000)
+      target.once('exit', () => { clearTimeout(forceTimer); clearTimeout(giveUpTimer); resolve() })
     })
-    if (target.exitCode === null && target.signalCode === null) {
+    if (!hasExited()) {
       throw engineError(`engine process ${pid} is still running after termination`)
     }
     child = null
@@ -917,12 +937,12 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
             logger?.warn?.(`[magpie-engine] stop-before-install failed: ${String(error?.message ?? error)}`)
           }
         }
-        if (!isCurrent()) throw engineError('installation superseded')
+        assertCurrent(isCurrent)
 
         const result = await ensureOfficialBinary(binDir, useMirror, logger, (p) => {
           installState.progress = p
         }, isCurrent, controller.signal)
-        if (!isCurrent()) throw engineError('installation superseded')
+        assertCurrent(isCurrent)
 
         binary = result.binary
         installState = { installing: false, progress: null, lastResult: result, error: null }
@@ -938,6 +958,7 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
         if (resumeAfter && isCurrent()) {
           try { await start() } catch { }
         }
+        if (controller.signal.aborted) throw engineError('installation cancelled')
         throw error
       }
     })()
@@ -1159,6 +1180,10 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
     }
   }
 
+  async function resetHome() {
+    await fsp.rm(home, { recursive: true, force: true })
+  }
+
   const FORWARDED_REQUEST_HEADERS = new Set([
     'accept', 'accept-language', 'cache-control', 'content-type', 'if-match',
     'if-modified-since', 'if-none-match', 'last-event-id', 'pragma', 'range',
@@ -1278,7 +1303,7 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
 
   return {
     start, stop, close, status, proxy, install, isInstalling,
-    cancelInstall, waitForInstallSettled,
+    cancelInstall, waitForInstallSettled, resetHome,
   }
 }
 

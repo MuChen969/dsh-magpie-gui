@@ -404,7 +404,6 @@ export function apply(ctx) {
         version: s.version,
         error: s.error,
         gatewayUrl: s.gatewayUrl,
-        dataDir: DATA_DIR,
         install: s.install,
       })
     },
@@ -527,7 +526,7 @@ export function apply(ctx) {
         await engine.waitForInstallSettled()
         await engine.stop()
         bumpEpoch()
-        await rm(join(DATA_DIR, 'magpie'), { recursive: true, force: true })
+        await engine.resetHome()
         bumpEpoch()
         const s = await engine.start()
         bumpEpoch()

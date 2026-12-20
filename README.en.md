@@ -51,7 +51,7 @@ Requires a working DeepSeek Harness (DSH).
 ## 🚀 Usage
 
 1. **Install the engine**: click **Install engine** in **Magpie GUI → Bundle settings** to download and verify the official Magpie binary from GitHub (~100 MB); the button is disabled once installed (uninstall first to reinstall).
-2. **Configure a mirror** (optional): if the official download is slow, set a mirror prefix under **GitHub mirror** and save. Only `https://` prefixes on public domain names are accepted (no credentials, no IP literals); invalid input fails with a message. Note: release metadata and `SHA256SUMS` always come from official GitHub, so the official address must be reachable — the mirror only accelerates the binary download.
+2. **Configure a mirror** (optional): if the official download is slow, set a mirror prefix under **GitHub mirror** and save. Only `https://` prefixes on public domain names are accepted (no credentials, no query string or fragment, no IP literals); invalid input fails with a message. Note: release metadata and `SHA256SUMS` always come from official GitHub, so the official address must be reachable — the mirror only accelerates the binary download.
 3. **Start the engine**: click **Start engine** after the download, or open the sidebar **Magpie GUI** to start it on demand.
 4. **Configure models**: use the official GUI's "Connect to DeepSeek Harness" feature — the official integration writes the `magpie-ai` provider and sets the default model. The plugin never modifies any model routes.
 5. **Uninstall only the engine**: **Uninstall engine** on the settings panel removes the binary and private data but **keeps** the GitHub mirror config, so you can reinstall later. Clicking it while an install is running aborts the download immediately.

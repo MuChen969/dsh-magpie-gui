@@ -16,17 +16,17 @@ const DISPOSE_GRACE_MS = 2000
 const DORMANT_POLL_MS = 30_000
 const MAX_WAIT_MS = 90_000
 
-function isRelevantOperation(op, target) {
-  if (op.reason === 'remove' && op.stage === 'remove') return target === BUNDLE_PACKAGE
-  if (op.reason === 'install') return target === '' || target.includes(BUNDLE_PACKAGE)
-  return false
+function operationKind(op, target) {
+  if (op.reason === 'remove' && op.stage === 'remove' && target === BUNDLE_PACKAGE) return 'remove'
+  if (op.reason === 'install' && (target === '' || target.includes(BUNDLE_PACKAGE))) return 'install'
+  return null
 }
 
 export function createUninstallWatch({ readBundle, onPurge, logger, isStale = () => false, onFinished = () => {} }) {
   const active = new Set()
+  const activeInstalls = new Set()
   let removalStarted = false
   let pendingRemoval = false
-  let disabled = false
   let ctxDisposed = false
   let finished = false
   let timer = null
@@ -140,40 +140,41 @@ export function createUninstallWatch({ readBundle, onPurge, logger, isStale = ()
     const id = typeof op.id === 'string' && op.id ? op.id : null
     const target = typeof op.target === 'string' ? op.target : ''
     if (op.phase === 'settled' || op.phase === 'unknown') {
-      if (id) active.delete(id)
+      if (id) {
+        active.delete(id)
+        activeInstalls.delete(id)
+      }
     }
     if (op.reason === 'bundle' && op.stage === 'enable' && target === BUNDLE_PACKAGE) {
       if (op.phase !== 'settled' || op.application !== 'applied') return
-      disabled = op.enabled === false
+      const nowDisabled = op.enabled === false
       lastActivity = Date.now()
-      if (!disabled) pendingRemoval = false
+      if (!nowDisabled) pendingRemoval = false
       if (ctxDisposed && !pendingRemoval) {
-        if (disabled) arm(DORMANT_POLL_MS)
+        if (nowDisabled) arm(DORMANT_POLL_MS)
         else finish('plugin re-enabled')
       }
       return
     }
-    if (op.reason === 'bundle' || op.reason === 'plugin') return
-    if (!isRelevantOperation(op, target)) return
+    const kind = operationKind(op, target)
+    if (!kind) return
     if (op.phase === 'started') {
-      if (id) active.add(id)
-      lastActivity = Date.now()
-      if (op.reason === 'remove' && op.stage === 'remove' && target === BUNDLE_PACKAGE) {
-        removalStarted = true
+      if (id) {
+        active.add(id)
+        if (kind === 'install') activeInstalls.add(id)
       }
-      if (pendingRemoval && op.reason === 'install') {
+      lastActivity = Date.now()
+      if (kind === 'remove') {
+        removalStarted = true
+      } else if (pendingRemoval) {
         installDuringPending = true
-        if (target.includes(BUNDLE_PACKAGE)) {
-          pendingRemoval = false
-          finish('install started after removal; treating as update')
-        }
       }
       return
     }
     if (op.phase === 'settled' || op.phase === 'unknown') {
       lastActivity = Date.now()
     }
-    if (op.reason !== 'remove' || op.stage !== 'remove') return
+    if (kind !== 'remove') return
     if (op.phase === 'unknown') {
       removalStarted = false
       if (ctxDisposed && !pendingRemoval) arm(DISPOSE_GRACE_MS)
@@ -189,8 +190,7 @@ export function createUninstallWatch({ readBundle, onPurge, logger, isStale = ()
     removalStarted = false
     if (pendingRemoval || purging) return
     pendingRemoval = true
-    installDuringPending = false
-    active.clear()
+    installDuringPending = activeInstalls.size > 0
     deadline = Date.now() + MAX_WAIT_MS
     lastActivity = Date.now()
     arm(QUIET_MS)
