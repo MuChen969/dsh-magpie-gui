@@ -16,7 +16,6 @@ const DEFAULT_SETTINGS = {
   mirror: DEFAULT_MIRROR,
 }
 
-const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const REMOVE_DIR_ATTEMPTS = 10
 const REMOVE_DIR_RETRY_DELAY_MS = 300
 const DENY_HEADERS = { 'cache-control': 'no-store' }
@@ -188,18 +187,13 @@ export function apply(ctx) {
     const site = req.headers['sec-fetch-site']
     if (site && site !== 'same-origin' && site !== 'none') { deny(res, 'forbidden: site'); return false }
     const origin = req.headers.origin
-    let originIsSame = false
     if (origin) {
       let originOrigin = null
       try { originOrigin = new URL(origin).origin } catch { }
       const sameOrigin = originOrigin === `http://${host}` || originOrigin === `https://${host}`
       const advertised = originOrigin && originOrigin === dshOrigin()
-      originIsSame = Boolean(originOrigin && (sameOrigin || advertised))
+      const originIsSame = Boolean(originOrigin && (sameOrigin || advertised))
       if (!originIsSame) { deny(res, 'forbidden: origin'); return false }
-    }
-    if (UNSAFE_METHODS.has(String(req.method ?? '').toUpperCase())) {
-      const siteProves = site === 'same-origin'
-      if (!originIsSame && !siteProves) { deny(res, 'forbidden: missing same-origin proof'); return false }
     }
     return true
   }
@@ -570,7 +564,8 @@ export function apply(ctx) {
     if (!disposed) ctx.logger?.warn?.(`[dsh-magpie] settings load failed: ${String(error?.message ?? error)}`)
   })
 
-  return async () => {
+  async function cleanup() {
+    if (disposed) return
     disposed = true
     for (const disposer of disposers) disposer()
     uninstallWatch.dispose()
@@ -578,4 +573,6 @@ export function apply(ctx) {
     await saveQueue
     await engine.close()
   }
+  try { ctx.effect(() => cleanup) } catch { }
+  return cleanup
 }

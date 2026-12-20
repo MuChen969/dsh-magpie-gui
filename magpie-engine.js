@@ -752,11 +752,16 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
       if (!alreadyGone) {
         try {
           const { execFile } = await import('node:child_process')
+          const systemRoot = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows'
+          const taskkill = path.join(systemRoot, 'System32', 'taskkill.exe')
           await new Promise((resolve) => {
-            execFile('taskkill', ['/PID', String(pid), '/T', '/F'],
+            execFile(taskkill, ['/PID', String(pid), '/T', '/F'],
               { timeout: 5000, windowsHide: true }, () => resolve())
           })
         } catch { }
+        if (target.exitCode === null && target.signalCode === null && pidAlive(pid)) {
+          try { target.kill() } catch { }
+        }
       }
       const deadline = Date.now() + 6000
       while (target.exitCode === null && target.signalCode === null && pidAlive(pid) && Date.now() < deadline) {
