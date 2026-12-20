@@ -58,7 +58,7 @@ dsh plugin --profile web add dsh-magpie-gui
 To pin the version:
 
 ```sh
-dsh plugin --profile web add dsh-magpie-gui@1.0.1
+dsh plugin --profile web add dsh-magpie-gui@1.0.2
 ```
 
 To update:
@@ -95,7 +95,7 @@ Installing the plugin and installing the engine are two separate steps; installi
 
 | Symptom | Fix |
 |---|---|
-| `dsh-magpie-gui` is not found in the plugin panel | Enter the full package name; or use the exact version `dsh-magpie-gui@1.0.1` / the Git URL. |
+| `dsh-magpie-gui` is not found in the plugin panel | Enter the full package name; or use the exact version `dsh-magpie-gui@1.0.2` / the Git URL. |
 | No Magpie GUI entry in the sidebar after installation | Make sure the plugin is enabled; fully quit and reopen DSH Desktop, or restart `dsh web` and refresh the page. |
 | The workbench says the engine is not installed | Open **Magpie GUI → Bundle settings → Install engine**; the plugin never downloads the engine automatically. |
 | The engine download is slow or fails | Configure a working GitHub mirror in Bundle settings and retry; official GitHub must still be reachable (for checksums). |
