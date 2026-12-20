@@ -114,7 +114,6 @@ dsh-magpie-gui/
 ├── uninstall-watch.js     # Host 端：卸载事件状态机（区分更新/禁用/真实卸载）
 ├── magpie-engine.js       # 引擎：二进制下载校验、进程管理、GUI 反向代理、重复检测
 ├── client.js              # Client 端：侧边栏入口、iframe 面板、插件设置面板
-├── tests/                 # node:test 自动化测试（不随包发布）
 ├── cordis.patch.yml       # DSH Loader 补丁
 ├── locale/                # 中英文显示元数据
 ├── icon.svg               # 插件图标
@@ -125,11 +124,3 @@ dsh-magpie-gui/
 ## 许可
 
 `MIT`（见 [LICENSE](LICENSE) 与 `package.json`）。Magpie 官方图形界面与二进制归其各自作者所有，本插件仅做嵌入与集成。
-
-## 测试
-
-需要 Node.js 22+（无第三方依赖）：
-
-```sh
-node --test "tests/*.test.js"
-```

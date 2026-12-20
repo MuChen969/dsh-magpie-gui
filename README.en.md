@@ -114,7 +114,6 @@ dsh-magpie-gui/
 ├── uninstall-watch.js     # Host: uninstall event state machine (update / disable / real removal)
 ├── magpie-engine.js       # Engine: binary download & verification, process management, GUI reverse proxy, duplicate detection
 ├── client.js              # Client: sidebar entry, iframe panel, bundle settings panel
-├── tests/                 # node:test automated tests (not shipped)
 ├── cordis.patch.yml       # DSH Loader patch
 ├── locale/                # Chinese & English display metadata
 ├── icon.svg               # Plugin icon
@@ -125,11 +124,3 @@ dsh-magpie-gui/
 ## License
 
 `MIT` (see [LICENSE](LICENSE) and `package.json`). The official Magpie GUI and binary belong to their respective authors; this plugin only embeds and integrates them.
-
-## Tests
-
-Requires Node.js 22+ (no third-party dependencies):
-
-```sh
-node --test "tests/*.test.js"
-```
