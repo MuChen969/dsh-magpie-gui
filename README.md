@@ -2,8 +2,9 @@
 
 # DSH-MAGPIE-GUI
 
+[![npm version](https://img.shields.io/npm/v/dsh-magpie-gui?logo=npm&label=npm)](https://www.npmjs.com/package/dsh-magpie-gui)
+[![npm downloads](https://img.shields.io/npm/dm/dsh-magpie-gui?logo=npm&label=downloads)](https://www.npmjs.com/package/dsh-magpie-gui)
 [![GitHub stars](https://img.shields.io/github/stars/MuChen969/dsh-magpie-gui?style=social)](https://github.com/MuChen969/dsh-magpie-gui)
-[![version](https://img.shields.io/badge/version-v1.0.0-4d93f8.svg)](https://github.com/MuChen969/dsh-magpie-gui/releases/tag/v1.0.0)
 [![DSH Plugin](https://img.shields.io/badge/DSH-Web%20Plugin-2563eb.svg)](https://github.com/MuChen969/dsh-magpie-gui)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](#许可)
 
@@ -37,7 +38,18 @@
 
 ## 📦 安装
 
-要求一个能正常运行的 DeepSeek Harness（DSH）。
+要求 DeepSeek Harness（DSH）`0.3.x`（`engines.dsh: ^0.3.0-rc.1`，即 ≥ 0.3.0-rc.1 且 < 0.4.0）。
+
+> 本包是 DSH 插件，请在 DSH 插件面板中安装；它不是独立的 Node CLI，无需 `npm install` 到项目或全局。
+
+### 方式一：npm（推荐）
+
+1. 在 DSH 侧边栏打开 **插件（Plugins）** → **添加插件 / Add plugin**。
+2. 输入 npm 包：`dsh-magpie-gui@1.0.1`（或 `dsh-magpie-gui` 获取最新版）。
+3. 安装完成后，在插件列表中启用 **Magpie GUI**（包名 `dsh-magpie-gui`），重启 DSH。
+4. 打开侧边栏 **Magpie GUI**，点击右上角齿轮进入「插件设置」，在「引擎操作」中点击「安装引擎」。
+
+### 方式二：Git
 
 1. 在 DSH 侧边栏打开 **插件（Plugins）** → **添加插件 / Add plugin**。
 2. 粘贴 Git 地址：`https://github.com/MuChen969/dsh-magpie-gui.git`
@@ -125,6 +137,14 @@ dsh-magpie-gui/
 ## 更新记录
 
 见 [CHANGELOG.md](CHANGELOG.md)。
+
+## 🔗 相关链接
+
+- [npm 包](https://www.npmjs.com/package/dsh-magpie-gui)
+- [GitHub 仓库](https://github.com/MuChen969/dsh-magpie-gui)
+- [GitHub Releases](https://github.com/MuChen969/dsh-magpie-gui/releases)
+- [问题反馈](https://github.com/MuChen969/dsh-magpie-gui/issues)
+- [更新记录](CHANGELOG.md)
 
 ## 许可
 

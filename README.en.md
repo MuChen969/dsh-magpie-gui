@@ -2,8 +2,9 @@
 
 # dsh-magpie-gui
 
+[![npm version](https://img.shields.io/npm/v/dsh-magpie-gui?logo=npm&label=npm)](https://www.npmjs.com/package/dsh-magpie-gui)
+[![npm downloads](https://img.shields.io/npm/dm/dsh-magpie-gui?logo=npm&label=downloads)](https://www.npmjs.com/package/dsh-magpie-gui)
 [![GitHub stars](https://img.shields.io/github/stars/MuChen969/dsh-magpie-gui?style=social)](https://github.com/MuChen969/dsh-magpie-gui)
-[![version](https://img.shields.io/badge/version-v1.0.0-4d93f8.svg)](https://github.com/MuChen969/dsh-magpie-gui/releases/tag/v1.0.0)
 [![DSH Plugin](https://img.shields.io/badge/DSH-Web%20Plugin-2563eb.svg)](https://github.com/MuChen969/dsh-magpie-gui)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](#license)
 
@@ -37,7 +38,18 @@ The UI follows DSH's official design language: controls are built on host tokens
 
 ## 📦 Installation
 
-Requires a working DeepSeek Harness (DSH).
+Requires DeepSeek Harness (DSH) `0.3.x` (`engines.dsh: ^0.3.0-rc.1`, i.e. ≥ 0.3.0-rc.1 and < 0.4.0).
+
+> This package is a DSH plugin. Install it from the DSH plugin panel; it is not a standalone Node CLI and does not need `npm install` in a project or globally.
+
+### Option 1: npm (recommended)
+
+1. Open **Plugins** in the DSH sidebar and click **Add plugin**.
+2. Enter the npm package: `dsh-magpie-gui@1.0.1` (or `dsh-magpie-gui` for the latest release).
+3. Enable **Magpie GUI** (package name `dsh-magpie-gui`) in the plugin list, then restart DSH.
+4. Open **Magpie GUI** in the sidebar, click the gear button to open **Bundle settings**, and click **Install engine** under engine actions.
+
+### Option 2: Git
 
 1. Open **Plugins** in the DSH sidebar and click **Add plugin**.
 2. Paste the Git URL: `https://github.com/MuChen969/dsh-magpie-gui.git`
@@ -125,6 +137,14 @@ dsh-magpie-gui/
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md).
+
+## 🔗 Links
+
+- [npm package](https://www.npmjs.com/package/dsh-magpie-gui)
+- [GitHub repository](https://github.com/MuChen969/dsh-magpie-gui)
+- [GitHub Releases](https://github.com/MuChen969/dsh-magpie-gui/releases)
+- [Issues](https://github.com/MuChen969/dsh-magpie-gui/issues)
+- [Changelog](CHANGELOG.md)
 
 ## License
 
