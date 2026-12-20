@@ -38,28 +38,18 @@
 
 ## 📦 安装
 
-要求 DeepSeek Harness（DSH）`0.3.x`（`engines.dsh: ^0.3.0-rc.1`，即 ≥ 0.3.0-rc.1 且 < 0.4.0）。
+适用于 DeepSeek Harness（DSH）`0.3.x`（`engines.dsh: ^0.3.0-rc.1`，即 ≥ 0.3.0-rc.1 且 < 0.4.0），Web 版与 Desktop 版均支持。
 
 > 本包是 DSH 插件，通过 DSH 的插件管理安装；不是独立的 Node CLI，无需 `npm install` 到项目或全局。
 
-### 方式一：DSH Desktop 插件面板（推荐）
+### DSH Web 版
 
-1. 打开 DSH 的 **插件（Plugins）** 页面（桌面端也可从 **设置 → 插件** 进入），点击 **添加插件 / Add plugin**。
+1. 在浏览器中打开你的 DSH Web 界面，进入 **插件（Plugins）** 页面，点击 **添加插件 / Add plugin**。
 2. 在搜索框输入 npm 包名 `dsh-magpie-gui`，点击 **安装 / Install**。
-3. 安装完成后，在插件列表中启用 **Magpie GUI**（包名 `dsh-magpie-gui`），然后完全退出并重新打开 DSH。
-4. 打开侧边栏 **Magpie GUI**，点击右上角齿轮进入「插件设置」，在「引擎操作」中点击「安装引擎」。
+3. 安装完成后启用 **Magpie GUI**（包名 `dsh-magpie-gui`），重启 `dsh web` 进程并刷新页面。
+4. 按下方「首次使用：安装引擎」完成引擎安装。
 
-> 若刚发布后插件面板尚未显示最新版，可改用精确版本 `dsh-magpie-gui@1.0.0`，或使用下面的 Git 方式安装。
-
-### 方式二：Git
-
-1. 在 **添加插件 / Add plugin** 中输入仓库地址：`https://github.com/MuChen969/dsh-magpie-gui.git`（也可使用 `github:MuChen969/dsh-magpie-gui`）。
-2. 安装完成后，在插件列表中启用 **Magpie GUI**（包名 `dsh-magpie-gui`），然后完全退出并重新打开 DSH。
-3. 打开侧边栏 **Magpie GUI**，点击右上角齿轮进入「插件设置」，在「引擎操作」中点击「安装引擎」。
-
-### 方式三：命令行（Web / TUI profile）
-
-DSH Desktop 的 `desktop` profile 由 Electron 独占管理，无法通过命令行安装，请使用上面的插件面板。可独立运行 `dsh` CLI 的环境可用以下命令（以 `web` profile 为例，请按实际 profile 替换）：
+如果 Web 实例由 `dsh web` 命令行启动，也可以在终端使用 `web` profile 安装：
 
 ```sh
 dsh plugin --profile web add dsh-magpie-gui
@@ -71,19 +61,32 @@ dsh plugin --profile web add dsh-magpie-gui
 dsh plugin --profile web add dsh-magpie-gui@1.0.0
 ```
 
-安装、更新或卸载后重启对应的 DSH 进程；更新插件：
+更新插件：
 
 ```sh
 dsh plugin --profile web update dsh-magpie-gui@latest
 ```
 
-卸载插件请在 DSH 插件面板中移除，以便触发官方卸载事件并清理引擎与私有数据。
+安装、更新或卸载后重启 `dsh web` 并刷新页面。
 
-### 安装后首次使用
+### DSH Desktop 版
+
+1. 打开 DSH Desktop 的 **设置 → 插件 → 添加插件**（也可从侧边栏 **插件（Plugins） → 添加插件 / Add plugin** 进入）。
+2. 在搜索框输入 npm 包名 `dsh-magpie-gui`，点击 **安装 / Install**。
+3. 安装完成后启用 **Magpie GUI**（包名 `dsh-magpie-gui`），然后**完全退出并重新打开 DSH Desktop**。
+4. 按下方「首次使用：安装引擎」完成引擎安装。
+
+> DSH Desktop 的 `desktop` profile 由 Electron 独占管理，`dsh plugin --profile desktop` 会被 CLI 拒绝；请使用插件面板安装，不要用 npm CLI 直接修改该 profile。
+
+### Git 安装（Web / Desktop 通用）
+
+如果 npm 包暂时不可用，或想跟随仓库主分支：在 **添加插件 / Add plugin** 中输入仓库地址 `https://github.com/MuChen969/dsh-magpie-gui.git`（也可使用 `github:MuChen969/dsh-magpie-gui`）。安装后启用 **Magpie GUI**；Desktop 需完全退出并重新打开，Web 需重启 `dsh web` 并刷新页面。随后按下方「首次使用：安装引擎」操作。
+
+### 首次使用：安装引擎
 
 安装插件与安装引擎是两个独立步骤；仅安装插件不会自动下载引擎。
 
-1. 重启 DSH 后打开侧边栏 **Magpie GUI**。
+1. 打开侧边栏 **Magpie GUI**。
 2. 点击右上角齿轮进入「插件设置」，在「引擎操作」中点击「安装引擎」。
 3. 等待从官方 GitHub 下载并校验完成（约 100 MB）。
 4. 安装完成后点击「启动引擎」，或直接打开 Magpie GUI 按需启动；模型请在官方 GUI 中使用「接入 DeepSeek Harness」配置。
@@ -93,7 +96,7 @@ dsh plugin --profile web update dsh-magpie-gui@latest
 | 现象 | 处理 |
 |---|---|
 | 插件面板搜索不到 `dsh-magpie-gui` | 直接输入完整包名；或改用精确版本 `dsh-magpie-gui@1.0.0` / Git 地址。 |
-| 安装后侧边栏没有 Magpie GUI | 确认插件已启用，并完全退出后重新打开 DSH。 |
+| 安装后侧边栏没有 Magpie GUI | 确认插件已启用；Desktop 完全退出并重新打开，Web 重启 `dsh web` 并刷新页面。 |
 | 工作台提示引擎未安装 | 打开 **Magpie GUI → 插件设置 → 安装引擎**；插件本身不会自动下载引擎。 |
 | 引擎下载很慢或失败 | 在插件设置中配置可用的 GitHub 镜像后重试；官方 GitHub 仍需可达（用于校验和）。 |
 
