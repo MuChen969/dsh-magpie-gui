@@ -2,6 +2,17 @@
 
 本项目遵循语义化版本；每条记录对应 GitHub Releases 中的同名标签。
 
+## v1.0.1 — 2026-12-20
+
+文档与包信息更新，代码未变。
+
+### 文档与安装说明
+
+- 重写中英文 README 安装章节：分别说明 DSH Web 与 DSH Desktop 的插件面板安装、Git 安装回退，以及 Web 端的 `dsh plugin --profile web` 命令行安装与更新方式。
+- 明确 DSH `0.3.x` 兼容范围、安装插件与安装引擎为两个独立步骤，并补充安装排错。
+- 中英文 README 增加 npm 版本/下载徽章、兼容性说明与相关链接。
+- 精简 `package.json` 描述，补充 `publishConfig` 与作者主页。
+
 ## v1.0.0 — 2026-12-20
 
 首个版本：在 DeepSeek Harness 侧边栏嵌入 Magpie 官方模型管理工作台，支持手动 SHA-256 校验安装、GitHub 镜像加速、独立实例与重复插件检测。同版本后续修复如下：
