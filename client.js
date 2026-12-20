@@ -4,9 +4,6 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
 
-    // Reuse the official DSH UI primitives (token-styled Button) so toolbar
-    // controls match the host look; fall back to plain buttons when the host
-    // module is unavailable.
     const UI = (() => {
       try {
         const primitives = require('@deepseek-ai/dsh-client-ui-primitives/client')
@@ -23,11 +20,6 @@ window.__ModuleLoader__.load({
       }
     })()
 
-    // The official DSH settings-outline glyph (6-tooth gear + center circle),
-    // inlined from the ui-primitives icon source so the shape is identical to
-    // the account-menu Settings icon regardless of how the theme sprite renders.
-    // Official Magpie logo from usemagpie.ai (currentColor-tinted, inlined as a
-    // data URI so the status card needs no network request).
     const MAGPIE_LOGO = 'data:image/svg+xml;base64,PHN2ZyBmaWxsPSJjdXJyZW50Q29sb3IiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDQ0IDQ0Ij48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0xLjUgNS41QzEuMyA1LjcgMS4yIDYuNSAxLjIgNi45QzEuMiA2LjkgMS4yIDcgMS4yIDcuMUMxLjEgNy40IDEuMyA4IDEuNCA4LjNDMS40IDguNCAxLjUgOC41IDEuNSA4LjdDMS41IDguOSAxLjcgOSAxLjggOS4zQzIuMiA5LjkgMi4yIDEwIDIuMyAxMC4xQzIuNCAxMC4yIDIuNSAxMC4zIDIuNiAxMC41QzIuOCAxMC44IDMgMTEuMSAzLjIgMTEuM0MzLjMgMTEuMyAzLjQgMTEuNiAzLjYgMTEuOEMzLjggMTIgNC4xIDEyLjQgNC4yIDEyLjVDNC43IDEzIDUuMiAxMy43IDUuNCAxMy45QzYgMTQuNSA2LjUgMTUuMSA2LjcgMTUuM0M2LjcgMTUuNCA2LjkgMTUuNSA2LjkgMTUuN0M3LjMgMTUuOSA3LjcgMTYuNSA3LjkgMTYuOEM3LjkgMTYuOCA4IDE2LjkgOCAxNi45QzguMSAxNi45IDguMiAxNy4yIDguMiAxNy4zQzguMiAxNy4zIDguMSAxNy4yIDguMSAxNy4xQzcuOSAxNi45IDcuOSAxNi45IDcuNiAxNi42QzcuNSAxNi41IDcuNCAxNi41IDcuNCAxNi4zQzcuMiAxNi4yIDYuNyAxNS43IDYuMyAxNS4yQzYuMSAxNS4xIDYgMTQuOSA2IDE0LjlDNS45IDE0LjggNS43IDE0LjcgNS43IDE0LjZDNS42IDE0LjUgNS40IDE0LjMgNS4zIDE0LjJDNS4xIDE0LjEgNC45IDEzLjggNC43IDEzLjVDNC41IDEzLjMgNC4yIDEzLjEgNC4xIDEyLjlDNC4xIDEyLjkgMy44IDEyLjcgMy44IDEyLjVDMy41IDEyLjMgMyAxMS44IDIuOCAxMS40QzEuOCAxMC41IDAuOSA5LjYgMC43IDkuNkMwLjYgOS43IDAuNiA5LjggMC41IDEwQzAuNSAxMC4xIDAuNiAxMC4yIDAuNSAxMC4zQzAuNSAxMC40IDAuNiAxMC41IDAuNiAxMC42QzAuNSAxMC43IDAuNSAxMC45IDAuNiAxMUMwLjUgMTEuMSAwLjYgMTEuNCAwLjYgMTEuNUMwLjkgMTIuOSAxLjMgMTMuOCAyLjggMTQuOUMyLjkgMTUuMSAzLjMgMTUuMyAzLjQgMTUuNEMzLjQgMTUuNSAzLjYgMTUuNiAzLjcgMTUuN0M0LjIgMTYgNi40IDE3LjggNyAxOC40QzcuNCAxOC44IDcuNCAxOC44IDcuNSAxOC45QzcuNiAxOSA3LjcgMTkgNy43IDE5LjFDNy43IDE5LjIgNy44IDE5LjIgNy45IDE5LjJDNy45IDE5LjMgOC4xIDE5LjQgOC4xIDE5LjVDOC4yIDE5LjYgOC4yIDE5LjcgOC4zIDE5LjdDOC4zIDE5LjcgOC4zIDE5LjcgOC4yIDE5LjdDOC4yIDE5LjYgOC4xIDE5LjYgOCAxOS42QzcuOSAxOS41IDcuOSAxOS40IDcuOCAxOS40QzcuNyAxOS4zIDcuNiAxOS4yIDcuNiAxOS4yQzcuNiAxOS4xIDcuNSAxOSA3LjMgMTguOUM3LjIgMTguOSA2LjkgMTguNiA2LjcgMTguNEM2LjEgMTcuOCA0LjUgMTYuNiAzLjUgMTZDMy40IDE1LjggMyAxNS42IDIuOSAxNS41QzIuNiAxNS4zIDEuNSAxNC42IDAuOSAxNC4zQzAuNyAxNC4xIDAuNiAxNC4xIDAuNiAxNC4yQzAuNSAxNC41IDAuOCAxNS45IDAuOSAxNi4xQzAuOSAxNi4yIDEgMTYuMiAwLjkgMTYuM0MxLjIgMTYuOCAxLjkgMTcuNiAyLjcgMTguM0MyLjggMTguNSA0IDE5LjIgNC43IDE5LjVDNi4yIDIwLjUgNi42IDIwLjcgNy40IDIxLjVDOC4yIDIyLjIgOC43IDIyLjcgOS4zIDIzLjZDOS41IDI0LjEgOS45IDI0LjQgMTAuMyAyNS4zQzEwLjQgMjUuNSAxMC41IDI1LjggMTAuNSAyNS44QzEwLjcgMjUuOCAxMC44IDI1LjcgMTEgMjUuNEMxMS42IDI1IDExLjkgMjQuNiAxMi4zIDI0LjNDMTIuOCAyNCAxMyAyMy44IDEzIDIzLjdDMTMuMSAyMy43IDEzLjEgMjMuOCAxMyAyNEMxMiAyNC44IDExIDI2IDEwLjIgMjYuOUMxMC4xIDI3LjEgOS45IDI3LjUgOS43IDI3LjdDOS41IDI3LjggOS40IDI4IDkuNCAyOEM5LjQgMjggOS4zIDI4LjMgOS4xIDI4LjVDOC42IDI5LjIgNy43IDMwLjggNy43IDMwLjlDNy43IDMxIDcuOCAzMSA4LjMgMzAuOEM5IDMwLjQgOS41IDMwLjIgMTAuNCAzMEMxMS43IDI5LjYgMTIuNSAyOS42IDExLjYgMzBDMTAuNSAzMC4yIDkuNyAzMC42IDkuMiAzMS4yQzguOCAzMS43IDguOCAzMS43IDkuMyAzMS43QzEwLjEgMzEuOCAxMC45IDMxLjkgMTEuNiAzMi4yQzEyLjggMzIuNyAxMy41IDMzLjEgMTUuNSAzNC44QzE2LjQgMzUuNSAxNy4zIDM2LjIgMTcuOCAzNi40QzE3LjkgMzYuNSAxOC4xIDM2LjcgMTguMiAzNi44QzE5LjEgMzcuMyAyMS4yIDM4LjEgMjIuMyAzOC4zQzIyLjQgMzguMyAyMi43IDM4LjMgMjIuOCAzOC4zQzIyLjggMzguNSAyMyAzOC41IDIzIDM4LjVDMjMuMSAzOC41IDIzLjIgMzguNSAyMy4zIDM4LjVDMjMuNiAzOC42IDI1LjkgMzguNiAyNi4xIDM4LjVDMjYuMiAzOC41IDI2LjMgMzguNSAyNi40IDM4LjVDMjYuNSAzOC41IDI2LjYgMzguNSAyNi43IDM4LjNDMjYuNyAzOC4zIDI3IDM4LjMgMjcuMSAzOC4zQzI4LjMgMzguMSAzMC4yIDM3LjMgMzEuNCAzNi43QzMxLjUgMzYuNyAzMS43IDM2LjQgMzEuOCAzNi40QzMyLjIgMzYuMiAzMy4yIDM1LjQgMzMuNCAzNS4yQzM0LjIgMzQuNSAzNS41IDMzIDM1LjggMzIuNkMzNS44IDMyLjUgMzYgMzIuMiAzNi4xIDMyQzM2LjQgMzEuOCAzNi42IDMxLjQgMzYuNiAzMS4yQzM2LjcgMzEuMSAzNi44IDMwLjkgMzYuOSAzMC44QzM3LjIgMzAuNCAzNy41IDI5LjYgMzcuNyAyOS4yQzM3LjcgMjkuMSAzNy44IDI4LjcgMzcuOSAyOC43QzM4LjEgMjguNSAzOC40IDI3LjEgMzguNSAyNi44QzM5IDI1LjIgMzkuMSAyMy43IDM5IDIyLjRDMzkgMjIuMiAzOC45IDIxLjkgMzguOSAyMS44QzM4LjkgMjEuNyAzOC45IDIxLjYgMzguOSAyMS40QzM4LjYgMjAuNSAzOC41IDE5LjkgMzguMiAxOUMzNy45IDE4LjUgMzcuNSAxNy41IDM3LjMgMTcuMkMzNyAxNi44IDM2LjggMTUuOCAzNi44IDE1LjJDMzYuOCAxMy44IDM3LjcgMTIuNyAzOS42IDEyLjJDNDAuMSAxMi4xIDQxLjMgMTEuOCA0Mi4xIDExLjdDNDMuNSAxMS41IDQzLjUgMTEuNSA0My40IDExLjNDNDIuOSAxMC43IDQwLjkgOS45IDM5LjIgOS43QzM3LjkgOS41IDM4LjEgOS41IDM3LjYgOUMzNyA4LjYgMzYuNCA4IDM2IDcuOUMzNiA3LjggMzUuOCA3LjggMzUuNyA3LjdDMzUuMSA3LjMgMzQuMiA3IDMzLjEgNi45QzMyLjYgNi43IDMxLjYgNi45IDMxIDdDMjkuNiA3LjMgMjguMyA4IDI3LjMgOS4yQzI2LjcgOS44IDI2LjIgMTAuOCAyNS43IDExLjdDMjUuNSAxMi4xIDI0LjggMTMuNCAyNC43IDEzLjdDMjQuNiAxMy45IDI0LjUgMTQuMSAyNC4xIDE0LjdDMjMuNSAxNS43IDIyLjEgMTYuOSAyMC42IDE3LjhDMjAuNSAxOCAyMC4zIDE4LjIgMjAuMSAxOC4zQzE5LjcgMTguNSAxOS40IDE4LjggMTkuMSAxOUMxOC45IDE5LjEgMTguNyAxOS4zIDE4LjUgMTkuNEMxOCAxOS44IDE3LjIgMjAuMyAxNyAyMC41QzE2LjkgMjAuNSAxNi44IDIwLjYgMTYuNyAyMC43QzE2LjMgMjAuOCAxNi4xIDIwLjkgMTYgMjAuOUMxNS41IDIwLjggMTQuOSAyMC41IDE0LjIgMjAuMkMxMy43IDE5LjggMTIuNyAxOC45IDEyLjQgMTguNkMxMi4zIDE4LjUgMTIuMiAxOC40IDEyLjEgMTguMkMxMS45IDE4IDExLjIgMTcuMSAxMSAxNi42QzEwLjkgMTYuNSAxMC44IDE2LjQgMTAuNyAxNi4zQzEwLjcgMTYuMiAxMC42IDE2LjEgMTAuNiAxNS45QzEwLjUgMTUuOSAxMC40IDE1LjcgMTAuNCAxNS42QzEwLjMgMTUuNSAxMC4yIDE1LjIgMTAuMSAxNUMxMCAxNC44IDkuOCAxNC40IDkuNyAxNC4yQzkuNiAxNCA5LjUgMTMuNyA5LjQgMTMuNkM5LjQgMTMuNCA5LjMgMTMuMiA5LjIgMTNDOS4yIDEyLjggOSAxMi42IDkgMTIuNUM4LjkgMTIuMyA4LjcgMTIuMSA4LjcgMTJDOC43IDEyIDguNSAxMS43IDguNSAxMS43QzguMyAxMS4yIDguMiAxMC45IDcuNSAxMEM2LjQgOC4zIDQuMiA2LjQgMi43IDUuOEMyIDUuNSAxLjYgNS40IDEuNSA1LjVaTTI4LjQgMTYuN0MyOS4yIDE2LjkgMjkuNyAxNy4yIDI5LjkgMTcuN0MzMC4xIDE4LjIgMzAgMTguOSAyOS42IDE5LjRDMjkuMiAxOS45IDI4LjIgMjAuOSAyNy42IDIxLjJDMjYuOCAyMS43IDI1LjMgMjIuNCAyNC4yIDIyLjdDMjMuOSAyMi44IDIzLjYgMjIuOSAyMy41IDIyLjlDMjIuOCAyMy4yIDIwLjcgMjMuNyAxOS42IDI0QzE5IDI0LjIgMTguNCAyNC4zIDE4LjEgMjQuNEMxNy45IDI0LjQgMTYuMSAyNC45IDE1LjMgMjUuMUMxNC42IDI1LjIgMTQuNyAyNS4xIDE1LjcgMjMuNkMxNi40IDIyLjcgMTguNSAyMC42IDE5LjQgMTkuOUMyMC44IDE4LjggMjEuNCAxOC40IDIzLjIgMTcuNkMyMy44IDE3LjQgMjUuNiAxNi44IDI1LjkgMTYuOEMyNS45IDE2LjggMjYuMyAxNi44IDI2LjYgMTYuN0MyNi44IDE2LjcgMjguMiAxNi43IDI4LjQgMTYuN1pNMzAuNCAyMC4yQzMwLjUgMjAuMyAzMC42IDIwLjYgMzAuNiAyMC43QzMxLjcgMjMuMSAzMy40IDI0LjYgMzUuNiAyNS4zQzM2LjEgMjUuNSAzNi43IDI1LjcgMzcuMiAyNS44QzM3LjcgMjUuOCAzNy44IDI1LjkgMzcuOCAyNi4xQzM3LjcgMjYuMiAzNy43IDI2LjMgMzcuNyAyNi41QzM3LjcgMjYuNiAzNy43IDI2LjggMzcuNiAyN0MzNy40IDI4LjUgMzYuOCAyOS45IDM2LjEgMzFDMzYuMSAzMS4yIDM1LjkgMzEuNCAzNS45IDMxLjZDMzUuNyAzMS45IDM1LjIgMzIuNiAzNC43IDMzLjNDMzIuNiAzNS42IDI5LjcgMzcuMyAyNi42IDM3LjhDMjYuNSAzNy44IDI2LjMgMzcuOSAyNi4yIDM3LjlDMjUuOCAzNy45IDIzLjcgMzcuOSAyMy4zIDM3LjlDMjMuMiAzNy45IDIzIDM3LjggMjIuOSAzNy44QzIxLjEgMzcuNiAxOS4zIDM2LjggMTggMzUuN0MxNy43IDM1LjQgMTcgMzQuNyAxNi44IDM0LjVDMTYuMyAzMy44IDE2LjEgMzMgMTYuMyAzMi41QzE2LjUgMzEuOCAxNi44IDMxLjYgMTcuOSAzMS4xQzE5LjEgMzAuNSAxOS40IDMwLjQgMjAuMiAzMEMyMS40IDI5LjQgMjMuMiAyOC40IDIzLjkgMjcuOUMyMy45IDI3LjggMjQuMiAyNy43IDI0LjUgMjcuNkMyNi4zIDI2LjMgMjggMjQuNiAyOC45IDIyLjlDMjkuNSAyMi4yIDI5LjcgMjEuNiAyOS45IDIwLjdDMzAuMSAyMCAzMC4yIDE5LjkgMzAuNCAyMC4yWiIvPjwvc3ZnPg=='
     function MagpieLogo({ size = 24 } = {}) {
       return h('span', {
@@ -59,8 +51,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    // Power symbol for Start/Stop: no power glyph exists in the official
-    // product icon set, so draw one in the same 1px outline style.
     function PowerGlyph({ size = 16 } = {}) {
       return h('svg', {
         width: size, height: size, viewBox: '0 0 16 16', fill: 'none',
@@ -81,6 +71,7 @@ window.__ModuleLoader__.load({
       'error.startFailed': '启动引擎失败',
       'error.stopFailed': '停止引擎失败',
       'error.uninstallFailed': '卸载引擎失败',
+      'error.invalidMirror': '镜像地址无效，未保存',
       'error.maintenance': '维护操作进行中，请稍后重试',
       'error.shuttingDown': '插件正在关闭',
       'error.reinstalling': '引擎正在重新安装，请稍后重试',
@@ -167,6 +158,7 @@ window.__ModuleLoader__.load({
       'error.startFailed': 'Could not start the engine',
       'error.stopFailed': 'Could not stop the engine',
       'error.uninstallFailed': 'Could not uninstall the engine',
+      'error.invalidMirror': 'Invalid mirror URL; nothing was saved',
       'error.maintenance': 'Maintenance in progress, please retry shortly',
       'error.shuttingDown': 'Plugin is shutting down',
       'error.reinstalling': 'Magpie engine is being reinstalled, please retry shortly',
@@ -264,12 +256,17 @@ window.__ModuleLoader__.load({
     const appearance = { theme: null, locale: null }
     const frameWindows = new Set()
 
+    function themeFromSnapshot(snapshot) {
+      const scheme = snapshot?.active?.colorScheme
+      return scheme === 'dark' || scheme === 'light' ? scheme : null
+    }
+    function localeFromSnapshot(snapshot) {
+      return typeof snapshot?.active === 'string' && snapshot.active ? snapshot.active : null
+    }
+
     function readTheme(ctx) {
       try {
-        const theme = ctx.get('theme')
-        const snapshot = theme?.getTheme?.()
-        const scheme = snapshot?.active?.colorScheme
-        return scheme === 'dark' || scheme === 'light' ? scheme : null
+        return themeFromSnapshot(ctx.get('theme')?.getTheme?.())
       } catch {
         return null
       }
@@ -277,9 +274,7 @@ window.__ModuleLoader__.load({
 
     function readLocale(ctx) {
       try {
-        const locale = ctx.get('locale')
-        const snapshot = locale?.getSnapshot?.()
-        return typeof snapshot?.active === 'string' ? snapshot.active : null
+        return localeFromSnapshot(ctx.get('locale')?.getSnapshot?.())
       } catch {
         return null
       }
@@ -318,22 +313,28 @@ window.__ModuleLoader__.load({
       )
     }
 
-    // 服务端稳定的错误码 → locale key；未知 code / 无 code 时回退服务端原文。
     const SERVER_ERROR_KEYS = {
       maintenance: 'error.maintenance',
       shuttingDown: 'error.shuttingDown',
       reinstalling: 'error.reinstalling',
+      invalidMirror: 'error.invalidMirror',
+      startFailed: 'error.startFailed',
     }
+    const DETAILED_ERROR_CODES = new Set(['invalidMirror', 'startFailed'])
     function errText(err) {
       const code = err && typeof err === 'object' ? err.code : null
       const key = code && SERVER_ERROR_KEYS[code]
-      if (key) return t(key)
+      if (key) {
+        const base = t(key)
+        const detail = String(err?.message ?? '')
+        return DETAILED_ERROR_CODES.has(code) && detail && detail !== base ? `${base}: ${detail}` : base
+      }
       return String(err?.message ?? err)
     }
     async function readApi(r) {
       const data = await r.json()
       if (data && data.ok === false && data.code && SERVER_ERROR_KEYS[data.code]) {
-        const err = new Error(t(SERVER_ERROR_KEYS[data.code]))
+        const err = new Error(data.error || t(SERVER_ERROR_KEYS[data.code]))
         err.code = data.code
         throw err
       }
@@ -400,14 +401,26 @@ window.__ModuleLoader__.load({
 `
 
     function sidebarStatus(info, failed) {
-      if (failed || !info || info.ok === false) return { tone: 'dimmed', label: t('status.failed') }
-      if (!info.installed) return null
-      if (info.install && info.install.installing) return { tone: 'business', pulse: true, label: t('status.installing') }
-      const state = info.engineState
-      if (state === 'ready') return { tone: 'success', label: t('status.ready') }
-      if (state === 'starting') return { tone: 'business', label: t('status.starting') }
-      if (state === 'stopped') return { tone: 'dimmed', label: t('status.stopped') }
-      return { tone: 'error', label: t('status.error') }
+      if (!failed && info && info.ok !== false && !info.installed) return null
+      const status = cardStatus(info, failed)
+      if (!status) return null
+      return { tone: status.sidebarTone, label: t(status.labelKey), ...(status.pulse ? { pulse: true } : {}) }
+    }
+
+    const ENGINE_STATUS_TABLE = {
+      ready: { sidebarTone: 'success', tagTone: 'success', labelKey: 'status.ready' },
+      starting: { sidebarTone: 'business', tagTone: 'info', labelKey: 'status.starting' },
+      stopped: { sidebarTone: 'dimmed', tagTone: 'neutral', labelKey: 'status.stopped' },
+      error: { sidebarTone: 'error', tagTone: 'danger', labelKey: 'status.error' },
+    }
+    function cardStatus(info, failed) {
+      if (failed || !info || info.ok === false) {
+        return { sidebarTone: 'dimmed', tagTone: 'neutral', labelKey: 'status.failed' }
+      }
+      if (info.install && info.install.installing) {
+        return { sidebarTone: 'business', tagTone: 'info', labelKey: 'status.installing', pulse: true }
+      }
+      return ENGINE_STATUS_TABLE[info.engineState] || ENGINE_STATUS_TABLE.error
     }
 
     function StatusAwareIcon(props) {
@@ -443,7 +456,6 @@ window.__ModuleLoader__.load({
       const [url, setUrl] = React.useState(null)
       const [error, setError] = React.useState(null)
       const [state, setState] = React.useState('checking')
-      const frameRef = React.useRef(null)
       const detachRef = React.useRef(null)
 
       React.useEffect(() => () => {
@@ -451,7 +463,6 @@ window.__ModuleLoader__.load({
       }, [])
 
       function openInstallPage() {
-        // 设置是独立的 main 面板，通过 layout 导航过去。
         openSettingsPanel()
       }
 
@@ -512,12 +523,10 @@ window.__ModuleLoader__.load({
               ref: (node) => {
                 if (detachRef.current) detachRef.current()
                 detachRef.current = null
-                frameRef.current = node
                 if (node) detachRef.current = attachFrame(node.contentWindow)
               },
               onLoad: (event) => {
                 if (detachRef.current) detachRef.current()
-                frameRef.current = event.currentTarget
                 detachRef.current = attachFrame(event.currentTarget.contentWindow)
               },
               src: url,
@@ -544,8 +553,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    // Standalone settings page: its own main panel, selected by the
-    // "magpie-settings" sidebar entry. Not folded into the workbench view.
     function SettingsPanel() {
       return h(
         'div',
@@ -598,7 +605,7 @@ window.__ModuleLoader__.load({
     }
 
     const MAGPIE_CSS = `
-/* ---- Button：对齐官方 Button primitive ---- */
+
 .dsh-magpie-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:4px;border:none;border-radius:var(--dsw-radius-md,6px);cursor:pointer;font:inherit;font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary);background:transparent;padding:0 14px;transition:background .14s ease,border-color .14s ease}
 .dsh-magpie-btn--md{height:36px}
 .dsh-magpie-btn--sm{height:28px;font-size:12px;line-height:18px;padding:0 10px;border-radius:var(--dsw-radius-sm,5px)}
@@ -610,13 +617,13 @@ window.__ModuleLoader__.load({
 .dsh-magpie-btn:active:not(:disabled){background:var(--dsw-alias-interactive-bg-active,var(--dsw-alias-bg-layer-2))}
 .dsh-magpie-btn:disabled{cursor:not-allowed;opacity:.4}
 .dsh-magpie-btn:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}
-/* DSH primitives 无独立 danger 变体：动作行用描边错误色，实心错误色仅留给确认框 */
+
 .dsh-magpie-btn--danger{border:.5px solid var(--dsw-alias-state-error-primary);background:transparent;color:var(--dsw-alias-state-error-primary)}
 @media(hover:hover){.dsh-magpie-btn--danger:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 10%,transparent)}}
 .dsh-magpie-btn--danger.dsh-magpie-btn--solid{background:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-label-primary-foreground,var(--dsw-alias-label-on-color,var(--dsw-alias-bg-base)))}
 @media(hover:hover){.dsh-magpie-btn--danger.dsh-magpie-btn--solid:hover:not(:disabled){filter:brightness(1.08)}}
 
-/* ---- Input / Field：对齐官方 Input + ConfigField ---- */
+
 .dsh-magpie-field{display:flex;flex-direction:column;gap:6px;font-size:13px}
 .dsh-magpie-field__label{font-size:13px;font-weight:500;line-height:1.5;color:var(--dsw-alias-label-primary)}
 .dsh-magpie-field__input{box-sizing:border-box;width:100%;height:34px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l4,var(--dsw-alias-border-l2));border-radius:var(--dsw-radius-md,6px);outline:none;background:var(--dsw-alias-bg-layer-1);font:inherit;font-size:13px;line-height:1.5;color:var(--dsw-alias-label-primary)}
@@ -626,14 +633,14 @@ window.__ModuleLoader__.load({
 @media(pointer:coarse){.dsh-magpie-field__input{font-size:16px}}
 
 
-/* ---- Tag：对齐官方 Tag primitive ---- */
+
 .dsh-magpie-tag{display:inline-flex;align-items:center;border-radius:999px;padding:1px 8px;font-size:11px;line-height:17px;font-weight:500;white-space:nowrap}
 .dsh-magpie-tag[data-tone='neutral']{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary)}
 .dsh-magpie-tag[data-tone='outline']{border:.5px solid var(--dsw-alias-border-l3,var(--dsw-alias-border-l2));color:var(--dsw-alias-label-secondary)}
 .dsh-magpie-tag[data-tone='success']{background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 12%,transparent);color:var(--dsw-alias-state-success-primary)}
 .dsh-magpie-tag[data-tone='warning']{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 12%,transparent);color:var(--dsw-alias-state-warn-primary)}
 
-/* ---- 已安装状态卡片：对齐官方 settings-card + Tag ---- */
+
 .dsh-magpie-status{display:flex;align-items:flex-start;gap:12px;padding:14px;border:.5px solid var(--dsw-alias-settings-card-stroke,var(--dsw-alias-border-l2));border-radius:var(--dsw-radius-lg,10px);background:var(--dsw-alias-settings-card-fill,var(--dsw-alias-bg-layer-1))}
 .dsh-magpie-status__check{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 14%,transparent);color:var(--dsw-alias-state-success-primary)}
 .dsh-magpie-status__body{display:flex;flex-direction:column;gap:7px;min-width:0;flex:1}
@@ -642,23 +649,22 @@ window.__ModuleLoader__.load({
 .dsh-magpie-status__meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .dsh-magpie-status__code{padding:1px 7px;border-radius:var(--dsw-radius-sm,5px);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;line-height:18px}
 
-/* ---- Notice：官方设置区提示条风格 ---- */
+
 .dsh-magpie-notice{display:flex;align-items:flex-start;gap:8px;padding:9px 12px;border-radius:var(--dsw-radius-md,6px);font-size:12px;line-height:1.6}
 .dsh-magpie-notice[data-tone='error']{background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 8%,var(--dsw-alias-bg-layer-1));border:.5px solid color-mix(in srgb,var(--dsw-alias-state-error-primary) 26%,transparent);color:var(--dsw-alias-state-error-primary)}
 .dsh-magpie-notice[data-tone='warning']{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 8%,var(--dsw-alias-bg-layer-1));border:.5px solid color-mix(in srgb,var(--dsw-alias-state-warn-primary) 26%,transparent);color:var(--dsw-alias-state-warn-primary)}
 .dsh-magpie-notice[data-tone='info']{background:var(--dsw-alias-bg-layer-1);border:.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary)}
-/* banner：置于 tone 规则之后并以复合选择器保证覆盖，视觉为分隔线式提示 */
+
 .dsh-magpie-notice.dsh-magpie-notice--banner{border-radius:0;border-width:0 0 .5px}
 
-/* ---- Section / 布局 ---- */
+
 .dsh-magpie-workbench{display:flex;flex-direction:column;height:100%;width:100%;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);animation:dsh-magpie-panel-in .2s cubic-bezier(.22,.61,.36,1) both}
-/* 面板切换（工作台 ↔ 插件设置）是宿主卸载/挂载独立 main 面板，用柔和的
-   淡入+轻微上移承接挂载瞬间，避免 iframe 重新出现时的生硬撕裂感。 */
+
 @keyframes dsh-magpie-panel-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.dsh-magpie-workbench{animation:none}}
-/* 面板工具栏：位于 iframe 上方，右对齐；复用官方 token 与细分隔线 */
+
 .dsh-magpie-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none;min-height:36px;padding:4px 10px;border-bottom:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1)}
-/* 设置视图：在工作台内展开安装/配置卡片；跟随宿主背景与滚动 */
+
 .dsh-magpie-view{flex:1;min-height:0;overflow-y:auto;padding:16px 20px;background:var(--dsw-alias-bg-base)}
 .dsh-magpie-section{display:flex;flex-direction:column;gap:14px;color:var(--dsw-alias-label-primary)}
 .dsh-magpie-section__title{font-size:14px;font-weight:500;line-height:20px;color:var(--dsw-alias-label-primary)}
@@ -669,18 +675,18 @@ window.__ModuleLoader__.load({
 .dsh-magpie-divider{height:.5px;background:var(--dsw-alias-border-l2);margin:2px 0}
 .dsh-magpie-muted{font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
 
-/* ---- 原生设置页布局：对齐官方 GeneralSection / settings-form / WebSearchCard ---- */
-/* 页面容器：居中、960px 上限、官方 page inset */
+
+
 .nset-page{--nset-inset:clamp(24px,4vw,48px);box-sizing:border-box;display:flex;flex-direction:column;align-items:center;width:100%;height:100%;padding:0 var(--nset-inset) 48px;overflow-y:auto;color:var(--dsw-alias-label-primary)}
 .nset-page>*{flex:none;width:100%;max-width:960px}
-/* 区块：官方 section 节奏 28px / 段间 32px */
+
 .nset-section{display:flex;flex-direction:column;gap:28px;width:100%;min-width:0;padding:8px 0}
 .nset-section+.nset-section{margin-top:32px}
 .nset-title{margin:0 0 -4px;font-size:18px;line-height:28px;font-weight:500;color:var(--dsw-alias-label-primary)}
 .nset-desc{margin:0;font-size:13px;line-height:20px;color:var(--dsw-alias-label-secondary)}
 .nset-group{display:flex;flex-direction:column;gap:10px;min-width:0}
 .nset-group-title{margin:0;font-size:13px;line-height:22px;font-weight:500;color:var(--dsw-alias-label-primary)}
-/* 设置卡片：官方 settings-card 材质，radius-xl，内行 16px 节奏 + hairline 分隔 */
+
 .nset-card{min-width:0;padding:0 16px;border:.5px solid var(--dsw-alias-settings-card-stroke,var(--dsw-alias-border-l4));border-radius:var(--dsw-radius-xl,20px);background:var(--dsw-alias-settings-card-fill,var(--dsw-alias-bg-layer-2))}
 .nset-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 0}
 .nset-row+.nset-row{border-top:.5px solid var(--dsw-alias-border-l2)}
@@ -688,7 +694,7 @@ window.__ModuleLoader__.load({
 .nset-row-text{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
 .nset-row-title{font-size:14px;line-height:22px;font-weight:400;color:var(--dsw-alias-label-primary)}
 .nset-row-desc{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}
-/* 字段：官方 settings-form fields 规范 */
+
 .nset-field{display:flex;flex-direction:column;gap:6px}
 .nset-head{display:flex;align-items:center;gap:8px}
 .nset-label{flex:1;min-width:0;font-size:13px;font-weight:500;line-height:1.5;color:var(--dsw-alias-label-primary)}
@@ -700,7 +706,7 @@ window.__ModuleLoader__.load({
 @media(pointer:coarse){.nset-input{font-size:16px}}
 @media(max-width:767px){.nset-page{--nset-inset:20px}}
 
-/* ---- 引擎状态面板：官方 token 的有层次状态卡（图标井 + 状态点 + 信息带） ---- */
+
 .nstat{display:flex;flex-direction:column;gap:16px}
 .nstat-main{display:flex;align-items:center;gap:14px}
 .nstat-icon{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:var(--dsw-radius-lg,16px);background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-secondary)}
@@ -716,13 +722,13 @@ window.__ModuleLoader__.load({
 .nstat-cell-v{font-size:12px;line-height:18px;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nstat-cell-v--mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px}
 
-/* ---- Spinner：对齐官方 Spinner primitive ---- */
+
 .dsh-magpie-spinner{display:inline-block;position:relative;flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--dsw-alias-border-l2);animation:dsh-magpie-spin .8s linear infinite}
 .dsh-magpie-spinner::after{content:"";position:absolute;inset:-2px;border-radius:50%;background:conic-gradient(var(--dsw-alias-brand-primary) 72deg,transparent 0);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 0);mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 0)}
 .dsh-magpie-spinner--sm{width:14px;height:14px;border-width:1.5px}
 @keyframes dsh-magpie-spin{to{transform:rotate(360deg)}}
 
-/* ---- Progress：DSH 无官方 primitive，采用官方 token 的细条样式 ---- */
+
 .dsh-magpie-progress{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:var(--dsw-radius-md,6px);background:var(--dsw-alias-bg-layer-1);border:.5px solid var(--dsw-alias-border-l2)}
 .dsh-magpie-progress__meta{display:flex;justify-content:space-between;gap:12px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
 .dsh-magpie-progress__track{height:6px;border-radius:999px;overflow:hidden;background:var(--dsw-alias-bg-layer-2)}
@@ -730,12 +736,12 @@ window.__ModuleLoader__.load({
 .dsh-magpie-progress__fill--indeterminate{width:35%;animation:dsh-magpie-indeterminate 1.2s ease-in-out infinite}
 @keyframes dsh-magpie-indeterminate{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
 
-/* ---- Modal：对齐官方 Modal primitive（卸载引擎确认）---- */
+
 .dsh-magpie-modal-root{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:24px}
 .dsh-magpie-modal-mask{position:absolute;inset:0;background:var(--dsw-alias-bg-mask-1,rgba(0,0,0,.46));backdrop-filter:var(--dsw-mask-blur,blur(2px));animation:dsh-magpie-modal-in var(--ds-transition-duration,.16s) var(--ds-ease-in-out,ease)}
 .dsh-magpie-modal{box-sizing:border-box;position:relative;z-index:1;display:flex;flex-direction:column;width:100%;max-width:420px;border-radius:var(--dsw-radius-panel,14px);background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-layer-2));box-shadow:var(--dsw-elevation-prominent,0 18px 48px rgba(0,0,0,.26));animation:dsh-magpie-modal-in var(--ds-transition-duration,.16s) var(--ds-ease-in-out,ease);color:var(--dsw-alias-label-primary);font:inherit;font-size:14px;line-height:22px}
 .dsh-magpie-modal:focus{outline:none}
-/* 标题与描述同属一个紧凑内容组；按钮区与内容区分隔（官方 Modal 分组规范） */
+
 .dsh-magpie-modal__content{display:flex;flex-direction:column;gap:12px;padding:22px 24px 0}
 .dsh-magpie-modal__header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
 .dsh-magpie-modal__title{margin:0;font-size:16px;line-height:24px;font-weight:500;color:var(--dsw-alias-label-primary)}
@@ -743,11 +749,11 @@ window.__ModuleLoader__.load({
 @media(hover:hover){.dsh-magpie-modal__close:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2))}}
 .dsh-magpie-modal__desc{margin:0;font-size:13px;line-height:20px;color:var(--dsw-alias-label-secondary)}
 .dsh-magpie-modal__footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:28px 24px 24px}
-/* 危险确认按钮：与官方 dangerButton 一致，将 primary 填充覆盖为错误色 */
+
 .dsh-magpie-modal__confirm{--dsw-alias-button-primary-fill:var(--dsw-alias-state-error-primary);--dsw-alias-button-primary-hover:var(--dsw-alias-state-error-primary)}
 @keyframes dsh-magpie-modal-in{0%{opacity:0}100%{opacity:1}}
 
-/* ---- Toast：对齐官方 Toast primitive（顶部居中浮层，宽度随内容）---- */
+
 .dsh-magpie-toast{position:fixed;top:40px;left:50%;z-index:1100;pointer-events:none;display:flex;align-items:center;gap:10px;width:max-content;max-width:min(640px,calc(100vw - 48px));padding:12px 16px;border-radius:var(--dsw-radius-lg,10px);background:var(--dsw-alias-toast-bg,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-toast-label,var(--dsw-alias-label-primary));box-shadow:var(--dsw-shadow-lv3,0 8px 24px rgba(0,0,0,.18));font-size:14px;line-height:22px;transform:translateX(-50%);animation:dsh-magpie-toast-in .16s ease-out}
 .dsh-magpie-toast[data-kind='error']{color:var(--dsw-alias-state-error-primary)}
 .dsh-magpie-toast[data-kind='success']{color:var(--dsw-alias-state-success-primary)}
@@ -801,7 +807,6 @@ window.__ModuleLoader__.load({
             const first = items[0]
             const last = items[items.length - 1]
             const active = document.activeElement
-            // 边界环绕，外加焦点落在按钮集合之外（对话框外/body）时拉回对话框。
             if (event.shiftKey && (active === first || !panelRef.current?.contains(active))) {
               event.preventDefault(); last.focus()
             } else if (!event.shiftKey && (active === last || !panelRef.current?.contains(active))) {
@@ -857,40 +862,6 @@ window.__ModuleLoader__.load({
             }, busy ? h('span', {}, h(Spinner, { small: true }), t('dialog.busy')) : t('dialog.confirm')),
           )
         )
-      )
-    }
-
-    function CheckIcon() {
-      return h('span', {
-        'aria-hidden': true,
-        className: 'dsh-magpie-status__check',
-      },
-        h('svg', {
-          width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none',
-          stroke: 'currentColor', strokeWidth: 2.4, strokeLinecap: 'round', strokeLinejoin: 'round',
-          style: { display: 'block' },
-        }, h('path', { d: 'M20 6 9 17l-5-5' })),
-      )
-    }
-
-    function InstalledStatus({ info }) {
-      const version = info.version || info.install?.lastResult?.tag || ''
-      const running = info.engineState === 'ready'
-      return h('div', { className: 'dsh-magpie-status' },
-        h(CheckIcon),
-        h('div', { className: 'dsh-magpie-status__body' },
-          h('div', { className: 'dsh-magpie-status__head' },
-            h('span', { className: 'dsh-magpie-status__title' }, t('card.installed')),
-            h('span', {
-              className: 'dsh-magpie-tag',
-              'data-tone': running ? 'success' : 'neutral',
-            }, running ? t('card.running') : t('card.idle')),
-          ),
-          h('div', { className: 'dsh-magpie-status__meta' },
-            h('code', { className: 'dsh-magpie-status__code' }, info.binaryName || 'magpie'),
-            version ? h('span', { className: 'dsh-magpie-tag', 'data-tone': 'outline' }, version) : null,
-          ),
-        ),
       )
     }
 
@@ -983,8 +954,10 @@ window.__ModuleLoader__.load({
           try {
             const data = await apiPost('/install/config', { mirror })
             if (!data.ok) throw new Error(data.error || t('error.saveFailed'))
+            const savedMirror = data.settings?.mirror ?? ''
+            setMirror(savedMirror)
             await refresh({ silent: true })
-            notify('success', mirror ? t('card.mirrorSaved') : t('card.mirrorCleared'))
+            notify('success', savedMirror ? t('card.mirrorSaved') : t('card.mirrorCleared'))
           } catch (err) {
             notify('error', t('card.mirrorSaveFailed', { error: errText(err) }))
           }
@@ -1000,6 +973,7 @@ window.__ModuleLoader__.load({
           try {
             const data = await apiPost(`/${action}`, {})
             if (!data.ok) throw new Error(data.error || t(action === 'stop' ? 'error.stopFailed' : 'error.startFailed'))
+            if (action === 'start' && data.state !== 'ready') throw new Error(t('error.startFailed'))
             await refresh({ silent: true })
             notify('success', stopping ? t('card.stopped') : t('card.started'))
           } catch (err) {
@@ -1014,7 +988,6 @@ window.__ModuleLoader__.load({
       }
 
       async function doUninstallEngine() {
-        // 保持对话框挂载直到操作结算，使 busy 态的 Spinner/disabled/Escape 守卫真正生效。
         await withAction('uninstall-engine', async () => {
           notify('info', t('card.uninstalling'))
           try {
@@ -1032,8 +1005,6 @@ window.__ModuleLoader__.load({
       }
 
       const btnContent = (key, text) => busy === key ? h('span', {}, h(Spinner, { small: true }), text) : text
-      // Leading icon for action buttons: official DSH icons where they exist
-      // (download / trash / check), and the power glyph for start/stop.
       const btnIcon = (kind, size = 16) => {
         if (kind === 'download') return UI.icons.download ? h(UI.icons.download, { size }) : null
         if (kind === 'trash') return UI.icons.trash ? h(UI.icons.trash, { size }) : h(TrashIcon, { size: size - 2 })
@@ -1058,14 +1029,9 @@ window.__ModuleLoader__.load({
       const gatewayHost = (() => {
         try { return info?.gatewayUrl ? new URL(info.gatewayUrl).host : '' } catch { return '' }
       })()
-      const statusTone = running ? 'success' : engineState === 'error' ? 'danger' : installing ? 'info' : 'neutral'
-      const statusLabel = running
-        ? t('status.ready')
-        : engineState === 'error'
-          ? t('status.error')
-          : installing
-            ? t('status.installing')
-            : t('status.stopped')
+      const status = cardStatus(info, false)
+      const statusTone = status.tagTone
+      const statusLabel = t(status.labelKey)
 
       return h(
         'div',
@@ -1076,7 +1042,6 @@ window.__ModuleLoader__.load({
           h('h2', { className: 'nset-title' }, t('card.title')),
         ),
 
-        // 引擎状态分组
         h('div', { className: 'nset-section' },
           h('div', { className: 'nset-group' },
             h('h3', { className: 'nset-group-title' }, t('card.statusTitle')),
@@ -1138,7 +1103,6 @@ window.__ModuleLoader__.load({
           ),
         ),
 
-        // GitHub 镜像分组
         h('div', { className: 'nset-section' },
           h('div', { className: 'nset-group' },
             h('h3', { className: 'nset-group-title' }, t('card.mirrorLabel')),
@@ -1173,7 +1137,6 @@ window.__ModuleLoader__.load({
           ),
         ),
 
-        // 引擎操作分组
         h('div', { className: 'nset-section' },
           h('div', { className: 'nset-group' },
             h('h3', { className: 'nset-group-title' }, t('card.actionsTitle')),
@@ -1240,10 +1203,10 @@ window.__ModuleLoader__.load({
 
         publishAppearance(ctx, { theme: readTheme(ctx), locale: readLocale(ctx) })
         ctx.effect(() => ctx.on('theme/change', (snapshot) => {
-          publishAppearance(ctx, { theme: snapshot?.active?.colorScheme ?? null })
+          publishAppearance(ctx, { theme: themeFromSnapshot(snapshot) })
         }), 'dsh-magpie: theme bridge')
         ctx.effect(() => ctx.on('locale/change', (snapshot) => {
-          publishAppearance(ctx, { locale: typeof snapshot?.active === 'string' ? snapshot.active : null })
+          publishAppearance(ctx, { locale: localeFromSnapshot(snapshot) })
         }), 'dsh-magpie: locale bridge')
         ctx.effect(() => {
           const onMessage = (event) => {
@@ -1268,9 +1231,6 @@ window.__ModuleLoader__.load({
             WorkbenchPanel,
           ),
         )
-        // Engine settings is an independent main panel but has no sidebar
-        // entry; it is reached only via the workbench toolbar gear, which
-        // calls layout.selectPanel(SETTINGS_PANEL_ID).
         ctx.slots.inject('main', () =>
           ctx.slots.register(
             { name: 'main', key: SETTINGS_PANEL_ID },

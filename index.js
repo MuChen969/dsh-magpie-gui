@@ -1,20 +1,25 @@
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, dirname } from 'node:path'
 import { randomBytes } from 'node:crypto'
+import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import {
-  createMagpieEngine, UI_MOUNT, DEFAULT_MIRROR, normalizeMirror,
-  detectExistingMagpieCached, managedBinaryInfo, invalidateDuplicateCache,
+  createMagpieEngine, UI_MOUNT, DEFAULT_MIRROR, validateMirror, normalizeMirror,
+  detectExistingMagpieCached, managedBinaryInfo, invalidateDuplicateCache, isLoopbackAddress,
 } from './magpie-engine.js'
+import { createUninstallWatch, beginPluginInstance, currentPluginGeneration, BUNDLE_PACKAGE } from './uninstall-watch.js'
 
 const DSH_HOME = process.env.DSH_HOME || join(homedir(), '.dsh')
 const DATA_DIR = join(DSH_HOME, 'Magpie-Engine')
 const SETTINGS_FILE = join(DSH_HOME, 'dsh-magpie-settings.json')
 
-const BUNDLE_PACKAGE = 'dsh-magpie-gui'
-
 const DEFAULT_SETTINGS = {
   mirror: DEFAULT_MIRROR,
 }
+
+const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+const REMOVE_DIR_ATTEMPTS = 10
+const REMOVE_DIR_RETRY_DELAY_MS = 300
+const DENY_HEADERS = { 'cache-control': 'no-store' }
 
 function sanitizeSettings(input) {
   const source = input && typeof input === 'object' ? input : {}
@@ -23,18 +28,20 @@ function sanitizeSettings(input) {
   }
 }
 
-export const inject = ['webServer', 'settings', 'pluginManager']
+export const inject = ['webServer', 'pluginManager']
 
 export function apply(ctx) {
+  const instanceGeneration = beginPluginInstance()
   const settingsReady = loadSettings()
 
   let settings = { ...DEFAULT_SETTINGS }
   let settingsLoaded = false
   let saveQueue = Promise.resolve()
   let disposed = false
+  let operationEpoch = 0
+  let maintenance = false
 
   async function loadSettings() {
-    const { readFile } = await import('node:fs/promises')
     try {
       const text = await readFile(SETTINGS_FILE, 'utf8')
       settings = sanitizeSettings(JSON.parse(text))
@@ -52,8 +59,6 @@ export function apply(ctx) {
   }
 
   async function writeSettings(next) {
-    const { writeFile, rename, mkdir, rm } = await import('node:fs/promises')
-    const { dirname } = await import('node:path')
     if (!settingsLoaded) {
       throw new Error('settings are still loading; retry in a moment')
     }
@@ -66,7 +71,6 @@ export function apply(ctx) {
       await writeFile(tmp, body, 'utf8')
       await rename(tmp, SETTINGS_FILE)
     } catch (error) {
-      // 写盘失败时回滚内存，避免 UI 显示"已生效"但重启后回退的分叉。
       settings = previous
       await rm(tmp, { force: true }).catch(() => {})
       throw error
@@ -89,62 +93,46 @@ export function apply(ctx) {
       if (root && typeof root.on === 'function' && typeof root.parallel === 'function') return root
     } catch {
     }
-    try {
-      const root = ctx.root
-      if (root && root !== ctx && typeof root.on === 'function') return root
-    } catch {
-    }
     return ctx
   }
   const eventHost = resolveRoot()
   const pluginManager = ctx.pluginManager ?? eventHost.pluginManager
-  let removeStarted = false
-  let purgeDone = false
-  let purgeTimer = null
 
-  function disposeUninstallEvents() {
-    try { disposeOperation?.() } catch { }
-    if (purgeTimer) { clearTimeout(purgeTimer); purgeTimer = null }
+  async function removeDirWithRetry(dir) {
+    let lastError = null
+    for (let attempt = 0; attempt < REMOVE_DIR_ATTEMPTS; attempt++) {
+      try {
+        await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+        return null
+      } catch (error) {
+        lastError = error
+        await new Promise((resolve) => setTimeout(resolve, REMOVE_DIR_RETRY_DELAY_MS))
+      }
+    }
+    return lastError
   }
 
-  async function bundleStillInstalled() {
-    try {
-      const bundles = await pluginManager?.listBundles?.()
-      if (!Array.isArray(bundles)) {
-        ctx.logger?.warn?.('[dsh-magpie] uninstall: listBundles() did not return an array; keeping data')
-        return true
-      }
-      const self = bundles.find((b) => b && b.name === BUNDLE_PACKAGE)
-      return Boolean(self && self.installed)
-    } catch (error) {
-      ctx.logger?.warn?.(`[dsh-magpie] uninstall: could not confirm bundle removal, keeping data: ${String(error?.message ?? error)}`)
-      return true
+  async function readBundleState() {
+    if (!pluginManager || typeof pluginManager.listBundles !== 'function') {
+      throw new Error('pluginManager.listBundles is unavailable')
     }
+    const bundles = await pluginManager.listBundles()
+    if (!Array.isArray(bundles)) throw new Error('pluginManager.listBundles() did not return an array')
+    const self = bundles.find((b) => b && b.name === BUNDLE_PACKAGE)
+    return self ? { installed: Boolean(self.installed), enabled: Boolean(self.enabled) } : { installed: false }
   }
 
   async function purgeAll() {
-    const { rm } = await import('node:fs/promises')
-    let lastRmError = null
     invalidateDuplicateCache()
     try {
       try { await engine.stop() } catch { }
       try { await engine.close() } catch { }
-
-      for (let attempt = 0; attempt < 10; attempt++) {
-        try {
-          await rm(DATA_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
-          lastRmError = null
-          break
-        } catch (error) {
-          lastRmError = error
-          await new Promise((resolve) => setTimeout(resolve, 300))
-        }
-      }
-      await rm(SETTINGS_FILE, { force: true }).catch(() => {})
+      const lastRmError = await removeDirWithRetry(DATA_DIR)
       if (lastRmError) {
         ctx.logger?.warn?.(`[dsh-magpie] uninstall: data removal incomplete: ${String(lastRmError?.message ?? lastRmError)}`)
         return { ok: false, error: String(lastRmError?.message ?? lastRmError) }
       }
+      await rm(SETTINGS_FILE, { force: true }).catch(() => {})
       ctx.logger?.info?.('[dsh-magpie] uninstalled: engine, data and mirror settings removed')
       return { ok: true }
     } catch (error) {
@@ -153,67 +141,15 @@ export function apply(ctx) {
     }
   }
 
-  const disposeOperation = eventHost.on('plugin-manager/operation', (op) => {
-    if (!op || typeof op !== 'object') return
-    const reason = op.reason
-    const stage = op.stage
-    const target = String(op.target ?? '')
-
-    if (reason === 'install' || stage === 'enable') {
-      removeStarted = false
-      const wasPending = Boolean(purgeTimer)
-      if (purgeTimer) { clearTimeout(purgeTimer); purgeTimer = null }
-      if (wasPending) disposeUninstallEvents()
-      return
-    }
-
-    if (reason !== 'remove' || stage !== 'remove') return
-    if (target !== BUNDLE_PACKAGE && !(target === '' && removeStarted)) return
-
-    if (op.phase === 'started') {
-      removeStarted = true
-      return
-    }
-    if (op.phase === 'unknown') {
-      removeStarted = false
-      if (purgeTimer) { clearTimeout(purgeTimer); purgeTimer = null }
-      return
-    }
-    if (op.phase !== 'settled') return
-    if (op.application !== 'applied') {
-      removeStarted = false
-      if (purgeTimer) { clearTimeout(purgeTimer); purgeTimer = null }
-      return
-    }
-
-    const applied = removeStarted && op.application === 'applied'
-    removeStarted = false
-    if (!applied || purgeDone || purgeTimer) return
-
-    purgeTimer = setTimeout(() => {
-      purgeTimer = null
-      void (async () => {
-        if (purgeDone) return
-        let stillInstalled = true
-        try {
-          stillInstalled = await bundleStillInstalled()
-        } catch {
-          stillInstalled = true
-        }
-        if (stillInstalled) {
-          ctx.logger?.info?.('[dsh-magpie] remove settled but bundle is still installed (update path); keeping data')
-          disposeUninstallEvents()
-          return
-        }
-        purgeDone = true
-        disposeUninstallEvents()
-        await purgeAll()
-      })()
-    }, 1500)
+  const uninstallWatch = createUninstallWatch({
+    readBundle: readBundleState,
+    onPurge: purgeAll,
+    logger: ctx.logger,
+    isStale: () => instanceGeneration !== currentPluginGeneration(),
+    onFinished: () => { try { disposeOperation?.() } catch { } },
   })
+  const disposeOperation = eventHost.on('plugin-manager/operation', (op) => uninstallWatch.handle(op))
 
-  let operationEpoch = 0
-  let maintenance = false
   function bumpEpoch() {
     operationEpoch++
     return operationEpoch
@@ -222,13 +158,17 @@ export function apply(ctx) {
     return epoch !== operationEpoch
   }
 
-  function sendJson(res, code, body) {
-    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' })
+  function sendJson(res, code, body, headers = {}) {
+    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', ...headers })
     res.end(JSON.stringify(body))
   }
 
+  function deny(res, error) {
+    return sendJson(res, 403, { ok: false, error }, DENY_HEADERS)
+  }
+
   function isLoopbackHost(host) {
-    return /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(String(host ?? ''))
+    return /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(String(host ?? ''))
   }
 
   function dshOrigin() {
@@ -241,27 +181,25 @@ export function apply(ctx) {
   }
 
   function admit(req, res) {
+    const remote = req.socket?.remoteAddress
+    if (remote && !isLoopbackAddress(remote)) { deny(res, 'forbidden: non-loopback peer'); return false }
     const host = String(req.headers.host ?? '')
-    if (!isLoopbackHost(host)) {
-      sendJson(res, 403, { ok: false, error: 'forbidden' })
-      return false
-    }
+    if (!isLoopbackHost(host)) { deny(res, 'forbidden: host'); return false }
     const site = req.headers['sec-fetch-site']
-    if (site && site !== 'same-origin' && site !== 'none') {
-      sendJson(res, 403, { ok: false, error: 'forbidden site' })
-      return false
-    }
+    if (site && site !== 'same-origin' && site !== 'none') { deny(res, 'forbidden: site'); return false }
     const origin = req.headers.origin
+    let originIsSame = false
     if (origin) {
       let originOrigin = null
       try { originOrigin = new URL(origin).origin } catch { }
       const sameOrigin = originOrigin === `http://${host}` || originOrigin === `https://${host}`
-      const advertisedOrigin = dshOrigin()
-      const advertised = advertisedOrigin && originOrigin === advertisedOrigin
-      if (!originOrigin || !(sameOrigin || advertised)) {
-        sendJson(res, 403, { ok: false, error: 'forbidden origin' })
-        return false
-      }
+      const advertised = originOrigin && originOrigin === dshOrigin()
+      originIsSame = Boolean(originOrigin && (sameOrigin || advertised))
+      if (!originIsSame) { deny(res, 'forbidden: origin'); return false }
+    }
+    if (UNSAFE_METHODS.has(String(req.method ?? '').toUpperCase())) {
+      const siteProves = site === 'same-origin'
+      if (!originIsSame && !siteProves) { deny(res, 'forbidden: missing same-origin proof'); return false }
     }
     return true
   }
@@ -290,18 +228,22 @@ export function apply(ctx) {
     if (tooLarge) throw new BodyTooLargeError()
     if (chunks.length === 0) return {}
     const body = Buffer.concat(chunks).toString('utf8')
-    try { return JSON.parse(body) } catch { return {} }
+    try {
+      const parsed = JSON.parse(body)
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+    } catch {
+      return {}
+    }
   }
 
   const MAX_DIAG_BYTES = 2 * 1024 * 1024
   async function appendDiag(file, line) {
     try {
-      const { appendFile, stat, rename, rm } = await import('node:fs/promises')
       try {
         const info = await stat(file)
         if (info.size > MAX_DIAG_BYTES) {
-          await rm(`${file}.1`, { force: true }).catch(() => {})
-          await rename(file, `${file}.1`).catch(() => {})
+          await rm(`${file}.1`, { force: true }).catch(() => { })
+          await rename(file, `${file}.1`).catch(() => { })
         }
       } catch { }
       await appendFile(file, line, 'utf8')
@@ -322,12 +264,26 @@ export function apply(ctx) {
     }
   }
 
+  function rejectIfBusy(res) {
+    if (!maintenance) return false
+    sendJson(res, 503, { ok: false, code: 'maintenance', error: 'maintenance in progress, please retry shortly' })
+    return true
+  }
+  function rejectIfReinstalling(res) {
+    if (!engine.isInstalling()) return false
+    sendJson(res, 503, { ok: false, code: 'reinstalling', error: 'Magpie engine is being reinstalled, please retry shortly' })
+    return true
+  }
+  function rejectMethod(res) {
+    sendJson(res, 405, { ok: false, error: 'method not allowed' })
+    return true
+  }
 
   registerRoute({
     kind: 'exact',
     path: '/api/dsh-magpie/install/status',
     handler: async (req, res) => {
-      if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { ok: false, error: 'method not allowed' })
+      if (req.method !== 'GET' && req.method !== 'HEAD') return rejectMethod(res)
       if (!admit(req, res)) return
       const s = engine.status()
       const managed = managedBinaryInfo(DATA_DIR)
@@ -361,7 +317,13 @@ export function apply(ctx) {
         try {
           const body = await readBody(req)
           const next = {}
-          if (body.mirror !== undefined) next.mirror = normalizeMirror(body.mirror)
+          if (body.mirror !== undefined) {
+            const checked = validateMirror(body.mirror)
+            if (!checked.ok) {
+              return sendJson(res, 400, { ok: false, code: 'invalidMirror', error: checked.error })
+            }
+            next.mirror = checked.value
+          }
           const saved = await saveSettings(next)
           return sendJson(res, 200, { ok: true, settings: saved })
         } catch (error) {
@@ -369,7 +331,7 @@ export function apply(ctx) {
           return sendJson(res, code, { ok: false, error: String(error?.message ?? error) })
         }
       }
-      return sendJson(res, 405, { ok: false, error: 'method not allowed' })
+      return rejectMethod(res)
     },
   })
 
@@ -377,23 +339,20 @@ export function apply(ctx) {
     kind: 'exact',
     path: '/api/dsh-magpie/install',
     handler: async (req, res) => {
-      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method not allowed' })
+      if (req.method !== 'POST') return rejectMethod(res)
       if (!admit(req, res)) return
-      let body
       try {
-        body = await readBody(req)
+        await readBody(req)
       } catch (error) {
         const code = error instanceof BodyTooLargeError ? 413 : 500
         return sendJson(res, code, { ok: false, error: String(error?.message ?? error) })
       }
-      const mirror = body.mirror === undefined ? undefined : normalizeMirror(body.mirror)
       try { await settingsReady } catch { }
       if (disposed) return sendJson(res, 503, { ok: false, code: 'shuttingDown', error: 'plugin is shutting down' })
-      if (maintenance) return sendJson(res, 503, { ok: false, code: 'maintenance', error: 'maintenance in progress, please retry shortly' })
-      // 入口即 bump epoch：使在途的 GUI 代理请求失效并重试，避免它们用旧
-      // 端口/密钥发出注定失败的请求。engine.install 内部再按代次校验写回。
+      if (rejectIfBusy(res)) return
+      if (rejectIfReinstalling(res)) return
       const epoch = bumpEpoch()
-      void engine.install({ mirror }).then((result) => {
+      void engine.install({}).then((result) => {
         if (disposed || epoch !== operationEpoch) return
         bumpEpoch()
         ctx.logger?.info?.(`[dsh-magpie] manual install finished: ${result.tag}`)
@@ -408,31 +367,17 @@ export function apply(ctx) {
     kind: 'exact',
     path: '/api/dsh-magpie/uninstall-engine',
     handler: async (req, res) => {
-      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method not allowed' })
+      if (req.method !== 'POST') return rejectMethod(res)
       if (!admit(req, res)) return
-      if (maintenance) return sendJson(res, 503, { ok: false, code: 'maintenance', error: 'maintenance in progress, please retry shortly' })
-      // 同步置位，封住 check 与 set 之间的竞态窗口（import 是 await 挂起点）。
+      if (rejectIfBusy(res)) return
       maintenance = true
-      let lastRmError = null
       try {
-        const { rm } = await import('node:fs/promises')
         bumpEpoch()
         engine.cancelInstall()
         invalidateDuplicateCache()
-        // 与在途安装串行化：先取消并等待其结算，避免下载完成后把二进制
-        // 写回已被删除的目录或再次拉起子进程。
         await engine.waitForInstallSettled()
         try { await engine.stop() } catch { }
-        for (let attempt = 0; attempt < 10; attempt++) {
-          try {
-            await rm(DATA_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
-            lastRmError = null
-            break
-          } catch (error) {
-            lastRmError = error
-            await new Promise((resolve) => setTimeout(resolve, 300))
-          }
-        }
+        const lastRmError = await removeDirWithRetry(DATA_DIR)
         if (lastRmError) {
           ctx.logger?.warn?.(`[dsh-magpie] uninstall-engine: data removal incomplete: ${String(lastRmError?.message ?? lastRmError)}`)
           return sendJson(res, 500, {
@@ -455,7 +400,7 @@ export function apply(ctx) {
     kind: 'exact',
     path: '/api/dsh-magpie/status',
     handler: async (req, res) => {
-      if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { ok: false, error: 'method not allowed' })
+      if (req.method !== 'GET' && req.method !== 'HEAD') return rejectMethod(res)
       if (!admit(req, res)) return
       const s = engine.status()
       sendJson(res, 200, {
@@ -471,17 +416,26 @@ export function apply(ctx) {
     },
   })
 
+  function engineReadyPayload(s) {
+    return s.state === 'ready'
+      ? { ok: true, state: s.state, guiUrl: `${UI_MOUNT}/` }
+      : { ok: false, code: 'startFailed', state: s.state, error: s.error || 'Magpie engine did not become ready' }
+  }
+
   registerRoute({
     kind: 'exact',
     path: '/api/dsh-magpie/gui',
     handler: async (req, res) => {
-      if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { ok: false, error: 'method not allowed' })
+      if (req.method !== 'GET' && req.method !== 'HEAD') return rejectMethod(res)
       if (!admit(req, res)) return
-      if (maintenance) return sendJson(res, 503, { ok: false, code: 'maintenance', error: 'maintenance in progress, please retry shortly' })
-      if (engine.isInstalling()) return sendJson(res, 503, { ok: false, code: 'reinstalling', error: 'Magpie engine is being reinstalled, please retry shortly' })
+      if (rejectIfBusy(res)) return
+      if (rejectIfReinstalling(res)) return
       if (engine.status().state !== 'ready') {
-        try { await engine.start() } catch (error) {
-          return sendJson(res, 503, { ok: false, error: String(error?.message ?? error) })
+        try {
+          const s = await engine.start()
+          if (s.state !== 'ready') return sendJson(res, 503, engineReadyPayload(s))
+        } catch (error) {
+          return sendJson(res, 503, { ok: false, code: 'startFailed', error: String(error?.message ?? error) })
         }
       }
       sendJson(res, 200, { ok: true, url: `${UI_MOUNT}/` })
@@ -493,8 +447,8 @@ export function apply(ctx) {
     path: UI_MOUNT,
     handler: async (req, res) => {
       if (!admit(req, res)) return
-      if (maintenance) return sendJson(res, 503, { ok: false, code: 'maintenance', error: 'maintenance in progress, please retry shortly' })
-      if (engine.isInstalling()) return sendJson(res, 503, { ok: false, code: 'reinstalling', error: 'Magpie engine is being reinstalled, please retry shortly' })
+      if (rejectIfBusy(res)) return
+      if (rejectIfReinstalling(res)) return
       const epoch = operationEpoch
       const url = new URL(req.url || '/', 'http://localhost')
       const upstreamPath = url.pathname.slice(UI_MOUNT.length) || '/'
@@ -503,8 +457,8 @@ export function apply(ctx) {
         while (engine.status().state !== 'ready') {
           if (epochChanged(epoch)) throw new Error('engine changed during GUI request; retry')
           if (Date.now() > deadline) throw new Error('engine did not become ready in time')
-          await engine.start()
-          if (engine.status().state === 'ready') break
+          const s = await engine.start()
+          if (s.state === 'ready') break
           await new Promise((resolve) => setTimeout(resolve, 150))
         }
         for (let attempt = 0; attempt < 3; attempt++) {
@@ -528,55 +482,71 @@ export function apply(ctx) {
     },
   })
 
-  for (const action of ['start', 'stop', 'reset']) {
-    registerRoute({
-      kind: 'exact',
-      path: `/api/dsh-magpie/${action}`,
-      handler: async (req, res) => {
-        if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method not allowed' })
-        if (!admit(req, res)) return
-        if (maintenance) return sendJson(res, 503, { ok: false, code: 'maintenance', error: 'maintenance in progress, please retry shortly' })
-        try {
-          if (action === 'start') {
-            const before = engine.status().state
-            const epoch = operationEpoch
-            const s = await engine.start()
-            if (epochChanged(epoch)) throw new Error('engine changed during start; retry')
-            if (before !== s.state || s.state === 'ready') {
-              bumpEpoch()
-            }
-            sendJson(res, 200, { ok: true, state: s.state, guiUrl: `${UI_MOUNT}/`, error: s.error })
-          } else if (action === 'stop') {
-            bumpEpoch()
-            const s = await engine.stop()
-            sendJson(res, 200, { ok: true, state: s.state })
-          } else {
-            if (maintenance) return sendJson(res, 503, { ok: false, code: 'maintenance', error: 'maintenance in progress, please retry shortly' })
-            maintenance = true
-            try {
-              bumpEpoch()
-              engine.cancelInstall()
-              await engine.waitForInstallSettled()
-              await engine.stop()
-              const { rm } = await import('node:fs/promises')
-              // 删除 home 前后各 bump 一次：期间到达的 GUI 请求捕获到的 epoch
-              // 会因此失效并重试，不会在 home 被删时使用/拉起子进程。
-              bumpEpoch()
-              await rm(join(DATA_DIR, 'magpie'), { recursive: true, force: true })
-              bumpEpoch()
-              const s = await engine.start()
-              bumpEpoch()
-              sendJson(res, 200, { ok: true, state: s.state, guiUrl: `${UI_MOUNT}/` })
-            } finally {
-              maintenance = false
-            }
-          }
-        } catch (error) {
-          sendJson(res, 500, { ok: false, error: String(error?.message ?? error) })
-        }
-      },
-    })
-  }
+  registerRoute({
+    kind: 'exact',
+    path: '/api/dsh-magpie/start',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') return rejectMethod(res)
+      if (!admit(req, res)) return
+      if (rejectIfBusy(res)) return
+      try {
+        const before = engine.status().state
+        const epoch = operationEpoch
+        const s = await engine.start()
+        if (epochChanged(epoch)) throw new Error('engine changed during start; retry')
+        if (s.state !== 'ready') return sendJson(res, 503, engineReadyPayload(s))
+        if (before !== s.state || s.state === 'ready') bumpEpoch()
+        sendJson(res, 200, engineReadyPayload(s))
+      } catch (error) {
+        sendJson(res, 503, { ok: false, code: 'startFailed', error: String(error?.message ?? error) })
+      }
+    },
+  })
+
+  registerRoute({
+    kind: 'exact',
+    path: '/api/dsh-magpie/stop',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') return rejectMethod(res)
+      if (!admit(req, res)) return
+      if (rejectIfBusy(res)) return
+      try {
+        bumpEpoch()
+        const s = await engine.stop()
+        sendJson(res, 200, { ok: true, state: s.state })
+      } catch (error) {
+        sendJson(res, 500, { ok: false, error: String(error?.message ?? error) })
+      }
+    },
+  })
+
+  registerRoute({
+    kind: 'exact',
+    path: '/api/dsh-magpie/reset',
+    handler: async (req, res) => {
+      if (req.method !== 'POST') return rejectMethod(res)
+      if (!admit(req, res)) return
+      if (rejectIfBusy(res)) return
+      maintenance = true
+      try {
+        bumpEpoch()
+        engine.cancelInstall()
+        await engine.waitForInstallSettled()
+        await engine.stop()
+        bumpEpoch()
+        await rm(join(DATA_DIR, 'magpie'), { recursive: true, force: true })
+        bumpEpoch()
+        const s = await engine.start()
+        bumpEpoch()
+        if (s.state !== 'ready') return sendJson(res, 503, engineReadyPayload(s))
+        sendJson(res, 200, engineReadyPayload(s))
+      } catch (error) {
+        sendJson(res, 500, { ok: false, error: String(error?.message ?? error) })
+      } finally {
+        maintenance = false
+      }
+    },
+  })
 
   void settingsReady.then(async () => {
     if (disposed) return
@@ -603,10 +573,8 @@ export function apply(ctx) {
   return async () => {
     disposed = true
     for (const disposer of disposers) disposer()
-    if (!removeStarted && !purgeTimer) disposeUninstallEvents()
+    uninstallWatch.dispose()
     invalidateDuplicateCache()
-    // 等待在途设置写入排空后再关闭引擎：避免在途 config POST 在卸载清理
-    // 删除 SETTINGS_FILE 之后又把镜像配置写回，留下残留。
     await saveQueue
     await engine.close()
   }

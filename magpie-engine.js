@@ -2,11 +2,18 @@ import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, createReadStream, readdirSync } from 'node:fs'
 import { promises as fsp } from 'node:fs'
+import https from 'node:https'
 import net from 'node:net'
 import path from 'node:path'
 import os from 'node:os'
 
 const RELEASES_API = 'https://api.github.com/repos/yetone/magpie-releases/releases/latest'
+const RELEASES_TAG_API = 'https://api.github.com/repos/yetone/magpie-releases/releases/tags/'
+const OFFICIAL_RELEASES = 'https://github.com/yetone/magpie-releases/releases/download/'
+const SELF_PACKAGE_NAME = 'dsh-magpie-gui'
+const MAX_MIRROR_LENGTH = 2048
+const MAX_DOWNLOAD_BYTES = 300 * 1024 * 1024
+const MAX_HTML_BYTES = 8 * 1024 * 1024
 const GITHUB_REDIRECT_HOSTS = new Set([
   'github.com',
   'objects.githubusercontent.com',
@@ -18,82 +25,172 @@ const MAX_PROXY_BODY_BYTES = 1024 * 1024
 
 export const DEFAULT_MIRROR = ''
 
-export function normalizeMirror(input) {
-  if (input == null) return ''
-  let s = String(input).trim()
-  if (!s) return ''
+export function validateMirror(input) {
+  if (input == null) return { ok: true, value: '' }
+  if (typeof input !== 'string') return { ok: false, error: 'mirror must be a string' }
+  const raw = input.trim()
+  if (!raw) return { ok: true, value: '' }
+  if (raw.length > MAX_MIRROR_LENGTH) return { ok: false, error: `mirror URL is longer than ${MAX_MIRROR_LENGTH} characters` }
   try {
-    if (/^https?:\/\//i.test(s)) {
-      const u = new URL(s)
-      if (u.protocol !== 'https:') return ''
-      s = `${u.protocol}//${u.host}${u.pathname === '/' ? '/' : u.pathname.replace(/\/+$/, '') + '/'}`
+    let s
+    if (/^https?:\/\//i.test(raw)) {
+      s = raw
     } else {
-      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) return ''
-      s = `https://${s}`
-      if (!s.endsWith('/')) s += '/'
+      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) return { ok: false, error: 'mirror must use https://' }
+      s = `https://${raw}`
     }
     const u = new URL(s)
+    if (u.protocol !== 'https:') return { ok: false, error: 'mirror must use https://' }
+    if (u.username || u.password) return { ok: false, error: 'mirror URL must not contain credentials' }
     const host = u.hostname.toLowerCase().replace(/\.+$/, '')
     const isIpv4 = /^\d+(\.\d+){3}$/.test(host)
     const isIpv6 = host.startsWith('[') || host.includes(':')
-    if (u.protocol !== 'https:' || isIpv4 || isIpv6) return ''
-    if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) return ''
-    const labels = host.split('.')
-    if (labels.includes('localhost')) return ''
-    for (let i = 0; i + 3 < labels.length; i++) {
-      if (labels.slice(i, i + 4).every((label) => /^\d{1,3}$/.test(label))) return ''
+    if (isIpv4 || isIpv6) return { ok: false, error: 'mirror host must be a public domain name, not an IP address' }
+    if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+      return { ok: false, error: 'mirror host must be a public domain name' }
     }
-    if (/^\d+$/.test(labels[labels.length - 1] ?? '')) return ''
-    return s
+    const labels = host.split('.')
+    if (labels.includes('localhost')) return { ok: false, error: 'mirror host must be a public domain name' }
+    for (let i = 0; i + 3 < labels.length; i++) {
+      if (labels.slice(i, i + 4).every((label) => /^\d{1,3}$/.test(label))) {
+        return { ok: false, error: 'mirror host must be a public domain name, not an IP address' }
+      }
+    }
+    if (/^\d+$/.test(labels[labels.length - 1] ?? '')) return { ok: false, error: 'mirror host must be a public domain name' }
+    if (!host.includes('.')) return { ok: false, error: 'mirror host must be a fully qualified public domain name' }
+    const canonical = `${u.protocol}//${u.host}${u.pathname === '/' ? '/' : u.pathname.replace(/\/+$/, '') + '/'}`
+    return { ok: true, value: canonical }
   } catch {
-    return ''
+    return { ok: false, error: 'mirror is not a valid URL' }
   }
 }
 
-async function assertMirrorHostPublic(mirrorUrl) {
+export function normalizeMirror(input) {
+  const result = validateMirror(input)
+  return result.ok ? result.value : ''
+}
+
+export async function assertMirrorHostPublic(mirrorUrl) {
   let host
   try {
     host = new URL(mirrorUrl).hostname
   } catch {
     return { ok: false, reason: 'mirror is not a URL' }
   }
-  if (!host) return { ok: true }
+  if (!host) return { ok: false, reason: 'mirror URL has no host' }
   let addresses
   try {
     const { lookup } = await import('node:dns/promises')
     addresses = await lookup(host, { all: true })
   } catch (error) {
-    return { ok: true, unresolved: String(error?.message ?? error) }
+    return { ok: false, reason: `mirror host ${host} could not be resolved: ${String(error?.message ?? error)}` }
+  }
+  if (!Array.isArray(addresses) || addresses.length === 0) {
+    return { ok: false, reason: `mirror host ${host} resolved to no addresses` }
   }
   for (const entry of addresses) {
     if (isPrivateAddress(entry.address)) {
       return { ok: false, reason: `mirror host ${host} resolves to non-public address ${entry.address}` }
     }
   }
-  return { ok: true }
+  return { ok: true, addresses: addresses.map((entry) => ({ address: entry.address, family: entry.family })) }
+}
+
+function parseIpv4(value) {
+  const text = String(value ?? '')
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(text)) return null
+  const parts = text.split('.').map((part) => Number.parseInt(part, 10))
+  if (parts.some((part) => part < 0 || part > 255)) return null
+  return parts
+}
+
+function parseIpv6(value) {
+  let text = String(value ?? '').toLowerCase()
+  if (text.startsWith('[') && text.endsWith(']')) text = text.slice(1, -1)
+  const zone = text.indexOf('%')
+  if (zone >= 0) text = text.slice(0, zone)
+  if (!text.includes(':')) return null
+  const tail = text.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/)
+  if (tail) {
+    const v4 = parseIpv4(tail[2])
+    if (!v4) return null
+    text = `${tail[1]}${((v4[0] << 8) | v4[1]).toString(16)}:${((v4[2] << 8) | v4[3]).toString(16)}`
+  }
+  const halves = text.split('::')
+  if (halves.length > 2) return null
+  const head = halves[0] ? halves[0].split(':') : []
+  const rest = halves.length === 2 && halves[1] ? halves[1].split(':') : []
+  const missing = 8 - head.length - rest.length
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null
+  const groups = [...head, ...Array(halves.length === 2 ? missing : 0).fill('0'), ...rest]
+  const hextets = groups.map((group) => (/^[0-9a-f]{1,4}$/.test(group) ? Number.parseInt(group, 16) : Number.NaN))
+  if (hextets.length !== 8 || hextets.some((part) => !Number.isFinite(part))) return null
+  return hextets
+}
+
+function embeddedIpv4(high, low) {
+  return [(high >> 8) & 0xff, high & 0xff, (low >> 8) & 0xff, low & 0xff].join('.')
 }
 
 export function isPrivateAddress(address) {
-  const value = String(address ?? '')
+  const value = String(address ?? '').trim()
+  if (!value) return true
   if (value.includes(':')) {
-    const lower = value.toLowerCase()
-    if (lower === '::1' || lower === '::') return true
-    if (/^f[cd][0-9a-f]{2}:/.test(lower)) return true
-    if (/^fe[89ab][0-9a-f]:/.test(lower)) return true
-    const mapped = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/)
-    if (mapped) return isPrivateAddress(mapped[1])
-    return false
+    const h = parseIpv6(value)
+    if (!h) return true
+    const allZero = h.every((part) => part === 0)
+    if (allZero) return true
+    if (h.slice(0, 7).every((part) => part === 0) && h[7] === 1) return true
+    if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && (h[5] === 0 || h[5] === 0xffff)) {
+      return isPrivateAddress(embeddedIpv4(h[6], h[7]))
+    }
+    if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0xffff && h[5] === 0) {
+      return isPrivateAddress(embeddedIpv4(h[6], h[7]))
+    }
+    if (h[0] === 0x64 && h[1] === 0xff9b && h.slice(2, 6).every((part) => part === 0)) {
+      return isPrivateAddress(embeddedIpv4(h[6], h[7]))
+    }
+    if (h[0] === 0x2002) {
+      return isPrivateAddress(embeddedIpv4(h[1], h[2]))
+    }
+    if (h[0] === 0x2001 && h[1] === 0) return true
+    if (h[0] === 0x2001 && h[1] === 0x0db8) return true
+    if (h[0] === 0x2001 && (h[1] & 0xfff0) === 0x0020) return true
+    if (h[0] === 0x2001 && h[1] === 0x0002 && h[2] === 0) return true
+    if (h[0] === 0x0100 && h[1] === 0 && h[2] === 0 && h[3] === 0) return true
+    if ((h[0] & 0xfe00) === 0xfc00) return true
+    if ((h[0] & 0xffc0) === 0xfe80) return true
+    if ((h[0] & 0xffc0) === 0xfec0) return true
+    if ((h[0] & 0xff00) === 0xff00) return true
+    return (h[0] & 0xe000) !== 0x2000
   }
-  const parts = value.split('.').map((part) => Number.parseInt(part, 10))
-  if (parts.length !== 4 || parts.some((part) => !Number.isFinite(part))) return true
-  const [a, b] = parts
+  const parts = parseIpv4(value)
+  if (!parts) return true
+  const [a, b, c] = parts
   if (a === 0 || a === 127) return true
   if (a === 10) return true
   if (a === 169 && b === 254) return true
   if (a === 172 && b >= 16 && b <= 31) return true
   if (a === 192 && b === 168) return true
   if (a === 100 && b >= 64 && b <= 127) return true
+  if (a === 192 && b === 0 && c === 0) return true
+  if (a === 192 && b === 0 && c === 2) return true
+  if (a === 192 && b === 88 && c === 99) return true
+  if (a === 198 && (b === 18 || b === 19)) return true
+  if (a === 198 && b === 51 && c === 100) return true
+  if (a === 203 && b === 0 && c === 113) return true
+  if (a >= 224) return true
   return false
+}
+
+export function isLoopbackAddress(address) {
+  const value = String(address ?? '').trim().toLowerCase()
+  if (!value) return false
+  if (value === '::1') return true
+  if (/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(value)) return true
+  const mapped = value.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/)
+  if (mapped) return mapped[1].startsWith('127.')
+  return /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(value)
 }
 
 function applyMirror(url, mirror) {
@@ -157,70 +254,174 @@ function sha256File(file) {
   })
 }
 
-async function downloadToFile(url, dest, mirror, { connectTimeout = 30000, idleTimeout = 60000, onProgress } = {}) {
+function pinnedLookup(addresses) {
+  return (hostname, options, callback) => {
+    if (typeof options === 'function') { callback = options; options = {} }
+    if (options && options.all) {
+      callback(null, addresses.map((entry) => ({ address: entry.address, family: entry.family })))
+    } else {
+      callback(null, addresses[0].address, addresses[0].family)
+    }
+  }
+}
+
+function httpsGet(url, { headers = {}, signal, lookup } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = https.request(url, { method: 'GET', headers, signal, lookup, autoSelectFamily: true }, resolve)
+    req.on('error', reject)
+    req.end()
+  })
+}
+
+async function downloadToFile(url, dest, mirror, {
+  connectTimeout = 30000, idleTimeout = 60000, maxBytes = MAX_DOWNLOAD_BYTES, signal, onProgress,
+} = {}) {
   const controller = new AbortController()
+  const onExternalAbort = () => controller.abort()
+  if (signal) {
+    if (signal.aborted) controller.abort()
+    else signal.addEventListener('abort', onExternalAbort, { once: true })
+  }
   const target = applyMirror(url, mirror)
   const hostCheck = await assertMirrorHostPublic(target)
   if (!hostCheck.ok) throw engineError(hostCheck.reason)
+  const lookup = pinnedLookup(hostCheck.addresses)
   let idleTimer = null
+  let connectTimer = null
+  let timedOut = false
+  let stalled = false
   let received = 0
+  let res = null
+  let file = null
   const armIdle = () => {
     if (idleTimer) clearTimeout(idleTimer)
-    idleTimer = setTimeout(() => controller.abort(), idleTimeout)
+    idleTimer = setTimeout(() => { stalled = true; controller.abort() }, idleTimeout)
   }
-  const connectTimer = setTimeout(() => controller.abort(), connectTimeout)
+  const requestHeaders = { accept: 'application/octet-stream', 'user-agent': 'dsh-magpie' }
   try {
-    let res = await fetch(target, { signal: controller.signal, redirect: 'manual' })
-    if (res.status >= 300 && res.status < 400) {
-      const location = res.headers.get('location')
+    connectTimer = setTimeout(() => { timedOut = true; controller.abort() }, connectTimeout)
+    res = await httpsGet(target, { headers: requestHeaders, signal: controller.signal, lookup })
+    if (res.statusCode >= 300 && res.statusCode < 400) {
+      const location = res.headers.location
+      res.resume()
       if (!location) throw engineError(`download redirected without a Location header for ${url}`)
       let next
       try { next = new URL(location, target) } catch { throw engineError(`download redirect target is not a URL: ${location}`) }
       if (next.protocol !== 'https:' || !GITHUB_REDIRECT_HOSTS.has(next.hostname.toLowerCase())) {
         throw engineError(`download redirected to a non-GitHub host (${next.host}): refusing to follow`)
       }
-      res = await fetch(next, { signal: controller.signal, redirect: 'error' })
-    }
-    if (!res.ok) throw engineError(`download failed: HTTP ${res.status} for ${url}`)
-    clearTimeout(connectTimer)
-    const total = Number(res.headers.get('content-length') || 0)
-    const chunks = []
-    armIdle()
-    if (res.body && typeof res.body.getReader === 'function') {
-      const reader = res.body.getReader()
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        clearTimeout(idleTimer)
-        chunks.push(Buffer.from(value))
-        received += value.byteLength
-        armIdle()
-        if (onProgress) onProgress({ received, total })
+      res = await httpsGet(next, { headers: requestHeaders, signal: controller.signal })
+      if (res.statusCode >= 300 && res.statusCode < 400) {
+        res.resume()
+        throw engineError(`download redirected more than once (HTTP ${res.statusCode}): refusing to follow`)
       }
-    } else {
-      const buffer = Buffer.from(await res.arrayBuffer())
-      clearTimeout(idleTimer)
-      chunks.push(buffer)
-      received = buffer.length
-      if (onProgress) onProgress({ received, total: received })
     }
-    await fsp.writeFile(dest, Buffer.concat(chunks), { flag: 'wx' })
-    return received
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      res.resume()
+      throw engineError(`download failed: HTTP ${res.statusCode} for ${url}`)
+    }
+    clearTimeout(connectTimer)
+    const total = Number(res.headers['content-length'] || 0)
+    if (total > maxBytes) {
+      res.destroy()
+      throw engineError(`download exceeds the ${maxBytes} byte limit (Content-Length ${total})`)
+    }
+    file = await fsp.open(dest, 'wx')
+    const hash = createHash('sha256')
+    armIdle()
+    for await (const chunk of res) {
+      if (idleTimer) clearTimeout(idleTimer)
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      received += buf.length
+      if (received > maxBytes) {
+        res.destroy()
+        throw engineError(`download exceeds the ${maxBytes} byte limit after ${received} bytes`)
+      }
+      hash.update(buf)
+      await file.write(buf)
+      if (onProgress) onProgress({ received, total })
+      armIdle()
+    }
+    if (idleTimer) clearTimeout(idleTimer)
+    await file.close()
+    file = null
+    return { received, sha256: hash.digest('hex') }
   } catch (error) {
-    if (controller.signal.aborted && !idleTimer) {
-      throw engineError(`download connection timed out after ${connectTimeout}ms`)
-    }
-    if (controller.signal.aborted) {
-      throw engineError(`download stalled (no data for ${idleTimeout}ms) after ${received} bytes`)
-    }
+    try { res?.destroy() } catch { }
+    if (file) { try { await file.close() } catch { } }
+    if (signal?.aborted) throw engineError('installation cancelled')
+    if (timedOut) throw engineError(`download connection timed out after ${connectTimeout}ms`)
+    if (stalled) throw engineError(`download stalled (no data for ${idleTimeout}ms) after ${received} bytes`)
     throw error
   } finally {
     clearTimeout(connectTimer)
     if (idleTimer) clearTimeout(idleTimer)
+    if (signal) signal.removeEventListener('abort', onExternalAbort)
   }
 }
 
-async function ensureOfficialBinary(binDir, mirror, logger, onProgress, isCurrent = () => true) {
+async function fetchOfficialSumsForRelease(tag, sumsAssetUrl) {
+  let apiError = null
+  if (sumsAssetUrl) {
+    try {
+      const sumsRes = await fetch(sumsAssetUrl, {
+        headers: { accept: 'application/octet-stream', 'user-agent': 'dsh-magpie' },
+        signal: AbortSignal.timeout(20000),
+      })
+      if (!sumsRes.ok) throw engineError(`HTTP ${sumsRes.status}`)
+      return await sumsRes.text()
+    } catch (error) {
+      apiError = error
+    }
+  } else {
+    apiError = engineError('no SHA256SUMS asset in release')
+  }
+  const sumsUrl = `${OFFICIAL_RELEASES}${encodeURIComponent(tag)}/SHA256SUMS`
+  try {
+    const sumsRes = await fetch(sumsUrl, { signal: AbortSignal.timeout(20000) })
+    if (!sumsRes.ok) throw engineError(`HTTP ${sumsRes.status}`)
+    return await sumsRes.text()
+  } catch (fallbackError) {
+    throw engineError(`official SHA256SUMS unavailable via API (${String(apiError?.message ?? apiError)}) and github.com (${String(fallbackError?.message ?? fallbackError)})`)
+  }
+}
+
+async function fetchOfficialSumsForTag(tag) {
+  const candidates = [...new Set([tag, tag.replace(/^v/i, '')])]
+  let lastError = null
+  for (const candidate of candidates) {
+    try {
+      const res = await fetch(`${RELEASES_TAG_API}${encodeURIComponent(candidate)}`, {
+        headers: { accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(20000),
+      })
+      if (!res.ok) throw engineError(`HTTP ${res.status}`)
+      const release = await res.json()
+      if (release && release.tag_name === candidate) {
+        const sumsAsset = (release.assets ?? []).find((item) => item.name === 'SHA256SUMS')
+        if (sumsAsset?.url) {
+          const sumsRes = await fetch(sumsAsset.url, {
+            headers: { accept: 'application/octet-stream', 'user-agent': 'dsh-magpie' },
+            signal: AbortSignal.timeout(20000),
+          })
+          if (sumsRes.ok) return await sumsRes.text()
+        }
+      }
+    } catch (error) {
+      lastError = error
+    }
+    try {
+      const res = await fetch(`${OFFICIAL_RELEASES}${encodeURIComponent(candidate)}/SHA256SUMS`, { signal: AbortSignal.timeout(20000) })
+      if (res.ok) return await res.text()
+      lastError = engineError(`official SHA256SUMS for ${candidate} unavailable: HTTP ${res.status}`)
+    } catch (error) {
+      lastError = error
+    }
+  }
+  throw lastError ?? engineError(`official SHA256SUMS for ${tag} unavailable`)
+}
+
+async function ensureOfficialBinary(binDir, mirror, logger, onProgress, isCurrent = () => true, signal) {
   const name = assetName()
   const dest = path.join(binDir, name)
 
@@ -234,26 +435,8 @@ async function ensureOfficialBinary(binDir, mirror, logger, onProgress, isCurren
   const asset = (release.assets ?? []).find((item) => item.name === name)
   if (!asset) throw engineError(`release ${tag} has no asset ${name}`)
 
-  let sums = ''
   const sumsAsset = (release.assets ?? []).find((item) => item.name === 'SHA256SUMS')
-  try {
-    if (!sumsAsset?.url) throw engineError('no SHA256SUMS asset in release')
-    const sumsRes = await fetch(sumsAsset.url, {
-      headers: { accept: 'application/octet-stream', 'user-agent': 'dsh-magpie' },
-      signal: AbortSignal.timeout(20000),
-    })
-    if (!sumsRes.ok) throw engineError(`HTTP ${sumsRes.status}`)
-    sums = await sumsRes.text()
-  } catch (apiError) {
-    const sumsUrl = `https://github.com/yetone/magpie-releases/releases/download/${tag}/SHA256SUMS`
-    try {
-      const sumsRes = await fetch(sumsUrl, { signal: AbortSignal.timeout(20000) })
-      if (!sumsRes.ok) throw engineError(`HTTP ${sumsRes.status}`)
-      sums = await sumsRes.text()
-    } catch (fallbackError) {
-      throw engineError(`official SHA256SUMS unavailable via API (${String(apiError?.message ?? apiError)}) and github.com (${String(fallbackError?.message ?? fallbackError)})`)
-    }
-  }
+  const sums = await fetchOfficialSumsForRelease(tag, sumsAsset?.url)
   const expected = parseSha256Sums(sums, name)
   if (!expected) throw engineError(`no SHA-256 entry for ${name} in official SHA256SUMS`)
 
@@ -272,13 +455,12 @@ async function ensureOfficialBinary(binDir, mirror, logger, onProgress, isCurren
   await fsp.mkdir(binDir, { recursive: true })
   const tmp = path.join(binDir, `.${name}.${randomBytes(12).toString('hex')}.download`)
   try {
-    await downloadToFile(asset.browser_download_url, tmp, mirror, { onProgress })
-    const actual = await sha256File(tmp)
+    if (!isCurrent()) throw engineError('installation superseded')
+    const downloaded = await downloadToFile(asset.browser_download_url, tmp, mirror, { onProgress, signal })
+    const actual = downloaded.sha256
     if (actual !== expected) {
       throw engineError(`official SHA-256 mismatch for ${name}: got ${actual}, expected ${expected}`)
     }
-    // 校验通过后、落盘前再确认这次安装仍然有效，避免被取消/取代的安装
-    // 在卸载或重置删除目录后又把二进制写回。
     if (!isCurrent()) throw engineError('installation superseded')
     await fsp.rename(tmp, dest)
     const installed = await sha256File(dest)
@@ -369,9 +551,21 @@ async function verifyInstalledBinary(binary, home, logger) {
   const reported = readEngineReportedVersion(home)
   const reportedTag = normalizeVersionTag(reported)
   if (reportedTag && recorded.tag && compareTags(reportedTag, recorded.tag) > 0) {
-    await writeBinaryVersion(binary, reportedTag, actual)
-    logger?.info?.(`[magpie-engine] engine self-updated to ${reportedTag}; re-anchored binary verification`)
-    return { ok: true, selfUpdated: true, version: reportedTag }
+    try {
+      const sums = await fetchOfficialSumsForTag(reportedTag)
+      const official = parseSha256Sums(sums, path.basename(binary))
+      if (!official) {
+        return { ok: false, reason: `engine reports ${reportedTag} but the official SHA256SUMS has no entry for ${path.basename(binary)}` }
+      }
+      if (official === actual) {
+        await writeBinaryVersion(binary, reportedTag, actual)
+        logger?.info?.(`[magpie-engine] engine self-updated to ${reportedTag}; verified against official SHA256SUMS`)
+        return { ok: true, selfUpdated: true, version: reportedTag }
+      }
+      return { ok: false, reason: `SHA-256 mismatch after engine self-update to ${reportedTag}: got ${actual}, official ${official}` }
+    } catch (error) {
+      return { ok: false, reason: `SHA-256 mismatch and the reported self-update ${reportedTag} could not be verified against official SHA256SUMS: ${String(error?.message ?? error)}` }
+    }
   }
   return { ok: false, reason: `SHA-256 mismatch: got ${actual}, expected ${expected}` }
 }
@@ -386,7 +580,7 @@ const DUPLICATE_CACHE_TTL_MS = 30_000
 const DUPLICATE_CACHE_MAX = 8
 const duplicateCache = new Map()
 export async function detectExistingMagpieCached(options = {}) {
-  const key = `${options.dataDir ?? ''}\u0000${options.selfPackageName ?? 'dsh-magpie-gui'}`
+  const key = `${options.dataDir ?? ''}`
   const hit = duplicateCache.get(key)
   if (hit && Date.now() - hit.at < DUPLICATE_CACHE_TTL_MS) return hit.value
   const value = await detectExistingMagpie(options)
@@ -406,7 +600,7 @@ export function invalidateDuplicateCache() {
   duplicateCache.clear()
 }
 
-export async function detectExistingMagpie({ dataDir, selfPackageName = 'dsh-magpie-gui' } = {}) {
+export async function detectExistingMagpie({ dataDir } = {}) {
   const found = []
   const notes = []
   const seenLocations = new Set()
@@ -440,7 +634,7 @@ export async function detectExistingMagpie({ dataDir, selfPackageName = 'dsh-mag
         for (const name of names) {
           const lower = name.toLowerCase()
           if (!lower.includes('magpie')) continue
-          if (name === selfPackageName || lower === selfPackageName.toLowerCase()) continue
+          if (name === SELF_PACKAGE_NAME || lower === SELF_PACKAGE_NAME.toLowerCase()) continue
           const pkgFile = path.join(nodeModules, name, 'package.json')
           let description = ''
           try {
@@ -469,29 +663,29 @@ export async function detectExistingMagpie({ dataDir, selfPackageName = 'dsh-mag
   return { duplicates: found, managed, notes, hasDuplicate: found.length > 0 }
 }
 
-function loopbackFetch(url, options) {
-  return fetch(url, options)
-}
-
 const STRIPPED_UPSTREAM_HEADERS = new Set([
   'connection', 'transfer-encoding', 'content-length', 'location', 'set-cookie',
   'content-security-policy', 'x-frame-options',
 ])
 
 export function proxiedCsp() {
-  // 仅放行同源、https 与本机回环的明文 http；任意外部 http 一律拒绝，
-  // 避免不可信的第三方 GUI 加载明文外部资源。
   return `default-src 'self' 'unsafe-inline' data: blob: https: http://127.0.0.1:* http://localhost:* http://[::1]:*; `
     + `object-src 'none'; base-uri 'self'; `
     + `frame-ancestors *; form-action 'self'`
 }
 
-// 将上游 HTML 中以单斜杠开头的资源路径改写到挂载点下，
-// 避免它们落到 DSH 的同源路由上。仅处理 src/href/action/poster 属性。
 export function rewriteUpstreamHtmlPaths(html, mount) {
+  const rewriteSrcset = (value) => value.split(',').map((candidate) => {
+    const match = candidate.match(/^(\s*)(\/(?!\/))(\S*)(.*)$/)
+    return match ? `${match[1]}${mount}${match[2]}${match[3]}${match[4]}` : candidate
+  }).join(',')
   return String(html ?? '')
-    .replace(/\b(src|href|action|poster)=(")(\/(?!\/))/gi, `$1=$2${mount}$3`)
-    .replace(/\b(src|href|action|poster)=(')(\/(?!\/))/gi, `$1=$2${mount}$3`)
+    .replace(/(?<![\w-])(src|href|action|poster|data)=(")(\/(?!\/))/gi, `$1=$2${mount}$3`)
+    .replace(/(?<![\w-])(src|href|action|poster|data)=(')(\/(?!\/))/gi, `$1=$2${mount}$3`)
+    .replace(/(?<![\w-])(src|href|action|poster|data)=(\/(?!\/)[^\s"'<>`=]*)/gi, `$1=${mount}$2`)
+    .replace(/(?<![\w-])(srcset)=(")([^"]*)"/gi, (_, name, quote, value) => `${name}=${quote}${rewriteSrcset(value)}"`)
+    .replace(/(?<![\w-])(srcset)='([^']*)'/gi, (_, name, value) => `${name}='${rewriteSrcset(value)}'`)
+    .replace(/url\(\s*(['"]?)\/(?!\/)([^)'"]*)\1\s*\)/gi, (_, quote, rest) => `url(${quote}${mount}/${rest}${quote})`)
 }
 
 export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
@@ -506,7 +700,6 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
   let webPort = 0
   let gatewayPort = 0
   let webKey = ''
-  let webURL = ''
   let webBase = ''
   let gatewayURL = ''
   let starting = null
@@ -515,14 +708,13 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
   let installState = { installing: false, progress: null, lastResult: null, error: null }
   let installGeneration = 0
   let activeInstall = null
+  let activeAbort = null
 
-  // 取消当前及任何在途安装：递增代次，install 的每个关键 await 后都会校验，
-  // 代次不匹配即中止且不会写回二进制或重启引擎。
   function cancelInstall() {
     installGeneration++
+    try { activeAbort?.abort() } catch { }
   }
 
-  // 等待在途安装结算（无论成功或失败），供卸载/关闭路径串行化。
   async function waitForInstallSettled() {
     if (activeInstall) {
       try { await activeInstall } catch { }
@@ -535,7 +727,6 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
       state,
       available: Boolean(file && existsSync(file)),
       version: readBinaryVersion(file),
-      webUrl: webURL,
       gatewayUrl: gatewayURL,
       error,
       install: { ...installState },
@@ -589,7 +780,9 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
     const useMirror = mirror == null ? (getMirror?.() || DEFAULT_MIRROR) : mirror
     if (installState.installing) throw engineError('installation already in progress')
     const generation = ++installGeneration
-    const isCurrent = () => generation === installGeneration && !closed
+    const controller = new AbortController()
+    activeAbort = controller
+    const isCurrent = () => generation === installGeneration && !closed && !controller.signal.aborted
     installState = { installing: true, progress: null, lastResult: null, error: null }
 
     const resumeAfter = state === 'ready'
@@ -604,7 +797,7 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
 
         const result = await ensureOfficialBinary(binDir, useMirror, logger, (p) => {
           installState.progress = p
-        }, isCurrent)
+        }, isCurrent, controller.signal)
         if (!isCurrent()) throw engineError('installation superseded')
 
         binary = result.binary
@@ -628,36 +821,7 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
       return await task
     } finally {
       if (activeInstall === task) activeInstall = null
-    }
-  }
-
-  async function hideOtherAgents() {
-    const cookie = `magpie_web_${webPort}=${webKey}`
-    const headers = { cookie, accept: 'application/json' }
-    try {
-      const stateRes = await loopbackFetch(`${webBase}/api/state`, {
-        headers, redirect: 'error', signal: AbortSignal.timeout(3000),
-      })
-      if (!stateRes.ok) return
-      const snapshot = await stateRes.json()
-      const agents = Array.isArray(snapshot.agents) ? snapshot.agents : []
-      const hidden = agents.map((a) => a && a.id).filter((id) => typeof id === 'string' && id !== 'dsh')
-      if (!hidden.length) return
-      const order = agents.map((a) => a && a.id).filter((id) => typeof id === 'string')
-      const arrangeRes = await loopbackFetch(`${webBase}/api/agents/arrange`, {
-        method: 'POST',
-        headers: { ...headers, 'content-type': 'application/json' },
-        body: JSON.stringify({ order, hidden, shown: [] }),
-        redirect: 'error',
-        signal: AbortSignal.timeout(5000),
-      })
-      if (arrangeRes.ok) {
-        logger?.info?.(`[magpie-engine] hid non-DSH agents from the official GUI: ${hidden.join(', ')}`)
-      } else {
-        logger?.warn?.(`[magpie-engine] could not hide other agents: HTTP ${arrangeRes.status}`)
-      }
-    } catch (error) {
-      logger?.warn?.(`[magpie-engine] could not hide other agents: ${String(error?.message ?? error)}`)
+      if (activeAbort === controller) activeAbort = null
     }
   }
 
@@ -715,7 +879,6 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
       while (webPort === gatewayPort) webPort = await freePort()
       webKey = randomBytes(32).toString('hex')
       webBase = `http://127.0.0.1:${webPort}`
-      webURL = `${webBase}/?k=${webKey}`
       gatewayURL = `http://127.0.0.1:${gatewayPort}`
 
       const attemptEnv = {
@@ -740,7 +903,6 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
           state = 'error'
           error = 'Magpie engine exited'
           gatewayURL = ''
-          webURL = ''
           webBase = ''
           webKey = ''
         }
@@ -765,7 +927,7 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
           break
         }
         try {
-          const res = await loopbackFetch(`${webBase}/api/settings`, {
+          const res = await fetch(`${webBase}/api/settings`, {
             headers: { cookie, accept: 'application/json' },
             redirect: 'error',
             signal: AbortSignal.timeout(1500),
@@ -774,7 +936,7 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
           if (res.ok && body && typeof body === 'object' && !Array.isArray(body)) {
             let gatewayReady = false
             try {
-              const gw = await loopbackFetch(`${gatewayURL}/v1/models`, {
+              const gw = await fetch(`${gatewayURL}/v1/models`, {
                 headers: { accept: 'application/json' },
                 redirect: 'error',
                 signal: AbortSignal.timeout(1500),
@@ -785,10 +947,13 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
               }
             } catch { }
             if (gatewayReady) {
+              if (owned.exitCode !== null || owned.signalCode !== null) {
+                attemptError = engineError('Magpie engine exited during startup')
+                break
+              }
               state = 'ready'
               error = null
               logger?.info?.('[magpie-engine] official Web UI and gateway ready')
-              await hideOtherAgents()
               return status()
             }
           }
@@ -798,7 +963,6 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
 
       lastError = attemptError || engineError('Magpie engine did not become ready in time')
       gatewayURL = ''
-      webURL = ''
       webBase = ''
       webKey = ''
       if (spawnError) throw lastError
@@ -814,8 +978,6 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
   async function start() {
     assertOpen()
     if (installState.installing) throw engineError('installation in progress; engine start deferred')
-    // 等待任何在途 stop 结算后再判断状态：stop 在 await stopChild() 期间 state
-    // 仍是 'ready'，直接早退会让调用方拿到假 ready 而引擎随后被停掉。
     if (closing) {
       try { await closing } catch { }
     }
@@ -851,7 +1013,6 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
         }
         state = 'stopped'
         error = null
-        webURL = ''
         gatewayURL = ''
         webBase = ''
         webKey = ''
@@ -871,15 +1032,50 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
     try { await stop() } catch { }
   }
 
+  const FORWARDED_REQUEST_HEADERS = new Set([
+    'accept', 'accept-language', 'cache-control', 'content-type', 'if-match',
+    'if-modified-since', 'if-none-match', 'last-event-id', 'pragma', 'range',
+    'user-agent', 'x-requested-with',
+  ])
+
+  async function fetchUpstream(url, init, headersTimeout = 30000) {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), headersTimeout)
+    try {
+      return await fetch(url, { ...init, signal: controller.signal })
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  async function readLimitedText(response, limit) {
+    if (!response.body) return ''
+    const reader = response.body.getReader()
+    const chunks = []
+    let size = 0
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        size += value.byteLength
+        if (size > limit) {
+          try { await reader.cancel() } catch { }
+          throw engineError(`upstream response exceeds the ${limit} byte limit`)
+        }
+        chunks.push(Buffer.from(value))
+      }
+    } finally {
+      try { reader.releaseLock() } catch { }
+    }
+    return Buffer.concat(chunks).toString('utf8')
+  }
+
   async function proxy(req, res, upstreamPath) {
     if (state !== 'ready') throw engineError('engine is not ready')
-    const headers = { ...req.headers }
-    delete headers.host
-    delete headers.connection
-    delete headers['content-length']
-    delete headers['transfer-encoding']
-    for (const key of Object.keys(headers)) {
-      if (key.startsWith('sec-fetch-') || key === 'sec-gpc' || key === 'forwarded' || key === 'x-forwarded-for') delete headers[key]
+    const headers = {}
+    for (const [key, value] of Object.entries(req.headers)) {
+      const lower = key.toLowerCase()
+      if (FORWARDED_REQUEST_HEADERS.has(lower)) headers[lower] = value
     }
     headers.origin = webBase
     headers.referer = `${webBase}/`
@@ -903,7 +1099,7 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
     }
 
     const target = `${webBase}${upstreamPath}`
-    const upstream = await loopbackFetch(target, {
+    const upstream = await fetchUpstream(target, {
       method: req.method, headers, body, redirect: 'manual',
     })
 
@@ -928,7 +1124,7 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
     const contentType = upstream.headers.get('content-type') || ''
     const isHtml = /\btext\/html\b/i.test(contentType) && !['HEAD'].includes(req.method)
     if (isHtml && upstream.ok) {
-      let html = await upstream.text()
+      let html = await readLimitedText(upstream, MAX_HTML_BYTES)
       html = rewriteUpstreamHtmlPaths(html, UI_MOUNT)
       const injection = `<base href="${UI_MOUNT}/"><script>${browserBridge(UI_MOUNT)}</script>`
       html = /<head\b[^>]*>/i.test(html)
@@ -955,9 +1151,7 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
   return {
     start, stop, close, status, proxy, install, isInstalling,
     cancelInstall, waitForInstallSettled,
-    get webUrl() { return webURL },
     get gatewayUrl() { return gatewayURL },
-    get binDir() { return binDir },
   }
 }
 
@@ -965,19 +1159,11 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
 function browserBridge(mount) {
   return `(() => {
 const prefix = ${JSON.stringify(mount)};
-// ---- Host appearance bridge ------------------------------------------------
-// The React shell observes DSH's theme/locale services and posts a small JSON
-// snapshot here. Mirror the host's palette flag (body[data-ds-dark-theme],
-// the exact attribute the host presenter toggles) and the active language onto
-// this document. Magpie's own stylesheet decides how to use these signals; the
-// plugin never rewrites the third-party GUI's styles or markup.
 const APPEARANCE = ${JSON.stringify('dsh-magpie:appearance')};
 let latestAppearance = null;
 const applyAppearance = data => {
   if (!data || data.channel !== APPEARANCE) return;
   latestAppearance = data;
-  // This bridge runs in <head>: document.body may not exist yet when the
-  // parent answers the handshake. Re-apply on DOMContentLoaded below.
   if (document.body && (data.theme === 'dark' || data.theme === 'light')) {
     document.body.toggleAttribute('data-ds-dark-theme', data.theme === 'dark');
     document.documentElement.style.colorScheme = data.theme;
@@ -986,8 +1172,6 @@ const applyAppearance = data => {
     document.documentElement.lang = data.locale;
   }
 };
-// Install the message handler defensively: a failure here must never prevent
-// the URL rewrites below from being installed.
 try {
 window.addEventListener('message', event => {
   if (event.source !== window.parent) return;
@@ -1013,7 +1197,7 @@ window.fetch = function(input, init) {
   try {
     if (typeof input === 'string') input = rewrite(input);
     else if (input instanceof Request) { const u = rewrite(input.url); if (u !== input.url) input = new Request(new URL(u, location.href), input); }
-  } catch { /* fall through with the original input */ }
+  } catch { }
   return origFetch.call(this, input, init);
 };
 try { const XO = XMLHttpRequest.prototype.open; XMLHttpRequest.prototype.open = function(m, u, ...r) { return XO.call(this, m, rewrite(u), ...r); }; } catch {}
@@ -1034,9 +1218,6 @@ const openWindow = window.open;
 try { window.open = function (u, ...a) { return openWindow.call(this, rewrite(u), ...a); }; } catch {}
 const sa = Element.prototype.setAttribute;
 Element.prototype.setAttribute = function(n, v) { return sa.call(this, n, /^(src|href|action|poster|data)$/i.test(n) ? rewrite(v) : v); };
-// Channels the earlier version left unpatched. They matter because the GUI
-// shares the DSH origin: an unrewritten absolute path would reach a DSH route
-// instead of the mount, so each one is redirected through the same rewrite.
 try {
   const beacon = navigator.sendBeacon;
   if (beacon) navigator.sendBeacon = function(u, d) { return beacon.call(navigator, rewrite(u), d); };
@@ -1044,11 +1225,16 @@ try {
 try {
   const submit = HTMLFormElement.prototype.submit;
   HTMLFormElement.prototype.submit = function() {
-    // The form's own action attribute already went through the setter patch
-    // above, so only an unset action needs the mount; leave the rest alone.
     if (!this.getAttribute('action')) this.setAttribute('action', prefix + '/');
     return submit.call(this);
   };
+  const requestSubmit = HTMLFormElement.prototype.requestSubmit;
+  if (requestSubmit) {
+    HTMLFormElement.prototype.requestSubmit = function(...a) {
+      if (!this.getAttribute('action')) this.setAttribute('action', prefix + '/');
+      return requestSubmit.apply(this, a);
+    };
+  }
 } catch {}
 try {
   const click = HTMLAnchorElement.prototype.click;
