@@ -3,7 +3,7 @@
 # DSH-MAGPIE-GUI
 
 [![GitHub stars](https://img.shields.io/github/stars/MuChen969/dsh-magpie-gui?style=social)](https://github.com/MuChen969/dsh-magpie-gui)
-[![version](https://img.shields.io/badge/version-v1.0.0-4d93f8.svg)](https://github.com/MuChen969/dsh-magpie-gui)
+[![version](https://img.shields.io/badge/version-v1.0.0-4d93f8.svg)](https://github.com/MuChen969/dsh-magpie-gui/releases/tag/v1.0.0)
 [![DSH Plugin](https://img.shields.io/badge/DSH-Web%20Plugin-2563eb.svg)](https://github.com/MuChen969/dsh-magpie-gui)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](#许可)
 
