@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Magpie GUI",
+    "description": "Bring the official Magpie model workbench into DeepSeek Harness — manage providers, routes, gateways and model integration from the sidebar. The engine is installed after SHA-256 double verification and auto-starts with DSH; models are managed by Magpie's official integration. GitHub mirror acceleration, manual start/stop and engine uninstall are supported, and the UI follows DSH's theme and language.",
+    "detail": "docs/DETAIL.md"
+  }
+}

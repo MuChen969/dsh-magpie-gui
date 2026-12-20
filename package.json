@@ -1,0 +1,35 @@
+{
+  "name": "dsh-magpie-gui",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Embed the official Magpie Web GUI in DeepSeek Harness, with manual SHA256-verified install, permanent GitHub mirror config and in-DSH duplicate detection; models are managed by Magpie's official integration; bundle removal follows DSH's official plugin lifecycle",
+  "author": "MuChen969",
+  "license": "MIT",
+  "homepage": "https://github.com/MuChen969/dsh-magpie-gui#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MuChen969/dsh-magpie-gui.git"
+  },
+  "bugs": {
+    "url": "https://github.com/MuChen969/dsh-magpie-gui/issues"
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.1"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": ["index.js", "magpie-engine.js", "client.js", "cordis.patch.yml", "locale/*.json", "docs", "icon.svg", "LICENSE"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-sidebar", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-plugin-manager"]
+    }
+  }
+}
