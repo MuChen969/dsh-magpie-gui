@@ -1,11 +1,12 @@
-import { spawn } from 'node:child_process'
+import { execFile, spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, readFileSync, createReadStream, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, createReadStream, readdirSync, rmSync, statSync } from 'node:fs'
 import { promises as fsp } from 'node:fs'
 import https from 'node:https'
 import net from 'node:net'
 import path from 'node:path'
 import os from 'node:os'
+import { promisify } from 'node:util'
 
 const RELEASES_API = 'https://api.github.com/repos/yetone/magpie-releases/releases/latest'
 const RELEASES_TAG_API = 'https://api.github.com/repos/yetone/magpie-releases/releases/tags/'
@@ -30,6 +31,223 @@ export const UI_MOUNT = '/api/dsh-magpie/ui'
 const MAX_PROXY_BODY_BYTES = 1024 * 1024
 
 export const DEFAULT_MIRROR = ''
+
+const ENGINE_ADDRESS_FILE = 'engine-address.json'
+const ENGINE_LOCK_FILE = 'engine.lock'
+const STALE_ENGINE_WAIT_MS = 6000
+const execFileAsync = promisify(execFile)
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function processAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  try { process.kill(pid, 0); return true } catch { return false }
+}
+
+function readJsonFile(file) {
+  try { return JSON.parse(readFileSync(file, 'utf8')) } catch { return null }
+}
+
+function readPreferredGatewayPort(dataDir) {
+  const saved = Number(readJsonFile(path.join(dataDir, ENGINE_ADDRESS_FILE))?.gatewayPort)
+  if (Number.isInteger(saved) && saved > 0 && saved <= 65535) return saved
+  const gateway = readJsonFile(path.join(dataDir, 'magpie', 'config', 'magpie', 'gateway.json'))
+  const match = /^127\.0\.0\.1:(\d{1,5})$/.exec(String(gateway?.addr ?? ''))
+  const port = match ? Number(match[1]) : 0
+  return port > 0 && port <= 65535 ? port : 0
+}
+
+async function saveGatewayPortState(dataDir, port) {
+  await fsp.mkdir(dataDir, { recursive: true })
+  const file = path.join(dataDir, ENGINE_ADDRESS_FILE)
+  const tmp = `${file}.${process.pid}.tmp`
+  await fsp.writeFile(tmp, `${JSON.stringify({ gatewayPort: port, updatedAt: new Date().toISOString() })}\n`, { mode: 0o600 })
+  await fsp.rename(tmp, file)
+}
+
+async function portIsFree(port) {
+  const server = net.createServer()
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject)
+      server.listen({ host: '127.0.0.1', port, exclusive: true }, resolve)
+    })
+  } catch {
+    return false
+  }
+  await new Promise((resolve) => server.close(resolve))
+  return true
+}
+
+async function chooseGatewayPort(dataDir, logger) {
+  const preferred = readPreferredGatewayPort(dataDir)
+  const port = preferred && await portIsFree(preferred) ? preferred : await freePort()
+  try {
+    await saveGatewayPortState(dataDir, port)
+  } catch (error) {
+    logger?.warn?.(`[magpie-engine] could not persist gateway port ${port}: ${String(error?.message ?? error)}`)
+  }
+  return port
+}
+
+function hostToolEnv(extra = {}) {
+  const env = {}
+  for (const key of [
+    'SystemRoot', 'WINDIR', 'PATH', 'TEMP', 'TMP', 'COMSPEC', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA',
+    'HOME', 'LANG', 'LC_ALL',
+    // Linux desktop session variables needed by xdg-open to reach the file manager.
+    'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS',
+    'XDG_CURRENT_DESKTOP', 'XDG_SESSION_TYPE', 'XDG_DATA_DIRS', 'XDG_CONFIG_DIRS',
+  ]) {
+    if (process.env[key] !== undefined) env[key] = process.env[key]
+  }
+  return { ...env, ...extra }
+}
+
+async function openFolderOnHost(folder, { home, logger } = {}) {
+  let target = String(folder ?? '').trim()
+  if (target.startsWith('~/') || target.startsWith('~\\')) target = path.join(home || os.homedir(), target.slice(2))
+  if (!target || !path.isAbsolute(target)) return false
+  // Never let an upstream error make the host probe a UNC share (SMB).
+  if (process.platform === 'win32' && /^[\\/]{2}/.test(target)) return false
+  try {
+    if (!statSync(target).isDirectory()) return false
+  } catch {
+    return false
+  }
+  const systemRoot = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows'
+  const command = process.platform === 'win32'
+    ? path.join(systemRoot, 'explorer.exe')
+    : process.platform === 'darwin' ? 'open' : 'xdg-open'
+  try {
+    const child = spawn(command, [target], { detached: true, stdio: 'ignore', windowsHide: false, env: hostToolEnv() })
+    const started = await new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(true), 1500)
+      child.once('spawn', () => { clearTimeout(timer); resolve(true) })
+      child.once('error', (error) => {
+        clearTimeout(timer)
+        logger?.warn?.(`[magpie-engine] could not open folder ${target}: ${String(error?.message ?? error)}`)
+        resolve(false)
+      })
+    })
+    child.unref()
+    return started
+  } catch (error) {
+    logger?.warn?.(`[magpie-engine] could not open folder ${target}: ${String(error?.message ?? error)}`)
+    return false
+  }
+}
+
+const FOLDER_REVEAL_ROUTES = new Map([
+  ['/api/datafolder/reveal', { viewPath: '/api/datafolder', wrapView: true }],
+  ['/api/autobackup/reveal', { viewPath: '/api/autobackup' }],
+  ['/api/davsync/reveal', { viewPath: '/api/davsync' }],
+  ['/api/settings/reveal', {}],
+  ['/api/settings/log/reveal', {}],
+  ['/api/gateway/held/reveal', {}],
+  ['/api/library/reveal', {}],
+])
+const FOLDER_REVEAL_ERROR_PREFIX = "in the browser magpie can't open folders: it is "
+
+function folderRevealRoute(pathname) {
+  return FOLDER_REVEAL_ROUTES.get(pathname) || null
+}
+
+function folderRevealErrorPath(text) {
+  try {
+    const message = String(JSON.parse(text)?.error ?? '')
+    if (!message.startsWith(FOLDER_REVEAL_ERROR_PREFIX)) return ''
+    return message.slice(FOLDER_REVEAL_ERROR_PREFIX.length).trim()
+  } catch {
+    return ''
+  }
+}
+
+async function listEmbeddedEnginePids(binary, logger) {
+  const pids = new Set()
+  if (process.platform === 'win32') {
+    const systemRoot = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows'
+    const powershell = path.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    const name = path.basename(binary).replace(/'/g, "''")
+    const script = [
+      "$ErrorActionPreference='SilentlyContinue'",
+      `Get-CimInstance Win32_Process -Filter "Name='${name}'" |`,
+      'Where-Object { $_.ExecutablePath -and [string]::Equals($_.ExecutablePath, $env:MAGPIE_ENGINE_BINARY, [System.StringComparison]::OrdinalIgnoreCase) } |',
+      'ForEach-Object { [int]$_.ProcessId }',
+    ].join('\n')
+    try {
+      const { stdout } = await execFileAsync(powershell, [
+        '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script,
+      ], {
+        env: hostToolEnv({ MAGPIE_ENGINE_BINARY: binary }),
+        timeout: 15000,
+        windowsHide: true,
+        maxBuffer: 1024 * 1024,
+      })
+      for (const token of String(stdout).split(/\s+/)) {
+        const pid = Number(token)
+        if (Number.isInteger(pid) && pid > 0) pids.add(pid)
+      }
+    } catch (error) {
+      const message = String(error?.message ?? error)
+      logger?.warn?.(`[magpie-engine] could not enumerate running engine processes: ${message}`)
+      throw engineError(`could not inspect running Magpie engine processes: ${message}`)
+    }
+  } else {
+    try {
+      const { stdout } = await execFileAsync('ps', ['-ww', '-ax', '-o', 'pid=', '-o', 'command='], {
+        timeout: 15000,
+        maxBuffer: 4 * 1024 * 1024,
+        env: hostToolEnv(),
+      })
+      for (const line of String(stdout).split(/\r?\n/)) {
+        const match = /^\s*(\d+)\s+(.*)$/.exec(line)
+        if (!match) continue
+        const command = match[2].trim()
+        if (command === binary || command.startsWith(`${binary} `)) pids.add(Number(match[1]))
+      }
+    } catch (error) {
+      const message = String(error?.message ?? error)
+      logger?.warn?.(`[magpie-engine] could not enumerate running engine processes: ${message}`)
+      throw engineError(`could not inspect running Magpie engine processes: ${message}`)
+    }
+  }
+  pids.delete(process.pid)
+  return [...pids].filter(processAlive)
+}
+
+async function terminateEnginePid(pid) {
+  if (process.platform === 'win32') {
+    const systemRoot = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows'
+    const taskkill = path.join(systemRoot, 'System32', 'taskkill.exe')
+    try {
+      await execFileAsync(taskkill, ['/PID', String(pid), '/T', '/F'], { timeout: 5000, windowsHide: true, env: hostToolEnv() })
+    } catch { }
+    return
+  }
+  try { process.kill(pid, 'SIGTERM') } catch { }
+  const deadline = Date.now() + 3000
+  while (processAlive(pid) && Date.now() < deadline) await sleep(100)
+  if (processAlive(pid)) {
+    try { process.kill(pid, 'SIGKILL') } catch { }
+  }
+}
+
+async function reapStaleEngines(binary, logger) {
+  const pids = await listEmbeddedEnginePids(binary, logger)
+  if (pids.length === 0) return []
+  logger?.warn?.(`[magpie-engine] stopping stale embedded engine(s): ${pids.join(', ')}`)
+  await Promise.all(pids.map((pid) => terminateEnginePid(pid)))
+  const deadline = Date.now() + STALE_ENGINE_WAIT_MS
+  while (pids.some((pid) => processAlive(pid)) && Date.now() < deadline) await sleep(150)
+  const survivors = pids.filter((pid) => processAlive(pid))
+  if (survivors.length > 0) {
+    throw engineError(`stale Magpie engine process(es) ${survivors.join(', ')} could not be stopped`)
+  }
+  return pids
+}
 
 export function validateMirror(input) {
   if (input == null) return { ok: true, value: '' }
@@ -821,7 +1039,7 @@ export function rewriteUpstreamHtmlPaths(html, mount) {
   return out
 }
 
-export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
+export function createMagpieEngine({ dataDir, logger, getMirror, openFolder } = {}) {
   if (typeof dataDir !== 'string' || !path.isAbsolute(dataDir)) throw new TypeError('dataDir must be absolute')
 
   const home = path.join(dataDir, 'magpie')
@@ -842,6 +1060,45 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
   let installGeneration = 0
   let activeInstall = null
   let activeAbort = null
+  let lockToken = ''
+  let lockRelease = null
+  const lockFile = path.join(dataDir, ENGINE_LOCK_FILE)
+  const openHostFolder = typeof openFolder === 'function'
+    ? openFolder
+    : (folder) => openFolderOnHost(folder, { home: path.join(home, 'agent-home'), logger })
+
+  // Last-resort cleanup for a host that is forced to exit before the async
+  // Cordis teardown finishes. `exit` is synchronous, so only sync APIs are safe here.
+  function terminateOwnedChildSync() {
+    if (!child || child.exitCode !== null || child.signalCode !== null) return
+    const pid = child.pid
+    if (!Number.isInteger(pid) || !processAlive(pid)) return
+    if (process.platform === 'win32') {
+      try {
+        const systemRoot = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows'
+        spawnSync(path.join(systemRoot, 'System32', 'taskkill.exe'), ['/PID', String(pid), '/T', '/F'], {
+          timeout: 3000, windowsHide: true, stdio: 'ignore', env: hostToolEnv(),
+        })
+      } catch { }
+    } else {
+      try { process.kill(pid, 'SIGKILL') } catch { }
+    }
+  }
+
+  function releaseDataDirLockSync() {
+    const token = lockToken
+    if (!token) return
+    try {
+      const owner = JSON.parse(readFileSync(lockFile, 'utf8'))
+      if (owner?.token === token) rmSync(lockFile, { force: true })
+    } catch { }
+  }
+
+  const onProcessExit = () => {
+    terminateOwnedChildSync()
+    releaseDataDirLockSync()
+  }
+  process.once('exit', onProcessExit)
 
   function cancelInstall() {
     installGeneration++
@@ -856,8 +1113,9 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
 
   const status = () => {
     const file = binary || managedBinaryInfo(dataDir).file
+    const visibleState = starting && state !== 'ready' ? 'starting' : state
     return {
-      state,
+      state: visibleState,
       available: Boolean(file && existsSync(file)),
       version: readBinaryVersion(file),
       gatewayUrl: gatewayURL,
@@ -870,9 +1128,68 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
     if (closed) throw engineError('engine is closed')
   }
 
-  function pidAlive(pid) {
-    if (!pid) return false
-    try { process.kill(pid, 0); return true } catch { return false }
+  async function readLockOwner() {
+    try { return JSON.parse(await fsp.readFile(lockFile, 'utf8')) } catch { return null }
+  }
+
+  async function acquireDataDirLock() {
+    await fsp.mkdir(dataDir, { recursive: true })
+    if (lockRelease) await lockRelease
+    const token = randomBytes(12).toString('hex')
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await fsp.writeFile(
+          lockFile,
+          `${JSON.stringify({ pid: process.pid, token, at: new Date().toISOString() })}\n`,
+          { flag: 'wx', mode: 0o600 },
+        )
+        lockToken = token
+        return
+      } catch (error) {
+        if (error?.code !== 'EEXIST') throw error
+        let owner = await readLockOwner()
+        if (!owner) {
+          await sleep(100)
+          owner = await readLockOwner()
+        }
+        if (owner && Number(owner.pid) === process.pid) {
+          await sleep(20)
+          const current = await readLockOwner()
+          if (current?.token === owner.token) await fsp.rm(lockFile, { force: true })
+          continue
+        }
+        if (!owner || !processAlive(Number(owner.pid))) {
+          // Give a concurrent starter time to finish writing a fresh owner before reclaiming.
+          await sleep(40 + Math.floor(Math.random() * 80))
+          const current = await readLockOwner()
+          if (!owner) {
+            if (current) continue
+          } else if (!current || current.token !== owner.token || Number(current.pid) !== Number(owner.pid)) {
+            continue
+          }
+          await fsp.rm(lockFile, { force: true })
+          continue
+        }
+        throw engineError(`another DSH process (pid ${owner.pid}) is already using the embedded Magpie engine`)
+      }
+    }
+    throw engineError('could not acquire the embedded Magpie engine lock')
+  }
+
+  async function releaseDataDirLock() {
+    if (lockRelease) return lockRelease
+    const token = lockToken
+    if (!token) return
+    lockRelease = (async () => {
+      try {
+        const owner = await readLockOwner()
+        if (owner?.token === token) await fsp.rm(lockFile, { force: true })
+      } catch { } finally {
+        if (lockToken === token) lockToken = ''
+        lockRelease = null
+      }
+    })()
+    return lockRelease
   }
 
   async function stopChild() {
@@ -881,7 +1198,7 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
     const pid = target.pid
     const hasExited = () => target.exitCode !== null || target.signalCode !== null
     if (process.platform === 'win32' && pid) {
-      const alreadyGone = hasExited() || !pidAlive(pid)
+      const alreadyGone = hasExited() || !processAlive(pid)
       if (!alreadyGone) {
         try {
           const { execFile } = await import('node:child_process')
@@ -892,15 +1209,15 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
               { timeout: 5000, windowsHide: true }, () => resolve())
           })
         } catch { }
-        if (!hasExited() && pidAlive(pid)) {
+        if (!hasExited() && processAlive(pid)) {
           try { target.kill() } catch { }
         }
       }
       const deadline = Date.now() + 6000
-      while (!hasExited() && pidAlive(pid) && Date.now() < deadline) {
+      while (!hasExited() && processAlive(pid) && Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 150))
       }
-      if (!hasExited() && pidAlive(pid)) {
+      if (!hasExited() && processAlive(pid)) {
         throw engineError(`engine process ${pid} is still running after termination`)
       }
       child = null
@@ -1016,11 +1333,13 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
       DSH_HOME: realDshHome,
     })
 
+    await reapStaleEngines(info.file, logger)
+    const preferredGatewayPort = await chooseGatewayPort(dataDir, logger)
     const MAX_BOOT_ATTEMPTS = 3
     let lastError = null
     for (let attempt = 1; attempt <= MAX_BOOT_ATTEMPTS; attempt++) {
       assertOpen()
-      gatewayPort = await freePort()
+      gatewayPort = attempt === 1 ? preferredGatewayPort : await chooseGatewayPort(dataDir, logger)
       webPort = await freePort()
       while (webPort === gatewayPort) webPort = await freePort()
       webKey = randomBytes(32).toString('hex')
@@ -1051,6 +1370,7 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
           gatewayURL = ''
           webBase = ''
           webKey = ''
+          void releaseDataDirLock()
         }
       })
 
@@ -1131,7 +1451,13 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
     if (!starting) {
       starting = (async () => {
         try {
-          return await boot()
+          await acquireDataDirLock()
+          try {
+            return await boot()
+          } catch (error) {
+            await releaseDataDirLock()
+            throw error
+          }
         } finally {
           starting = null
         }
@@ -1165,6 +1491,7 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
         if (stopError) throw stopError
         return status()
       } finally {
+        await releaseDataDirLock()
         closing = null
       }
     })()
@@ -1177,6 +1504,10 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
     await waitForInstallSettled()
     try { await stop() } catch (error) {
       logger?.warn?.(`[magpie-engine] stop while closing failed: ${String(error?.message ?? error)}`)
+    } finally {
+      if (!child || child.exitCode !== null || child.signalCode !== null || !processAlive(child.pid)) {
+        process.removeListener('exit', onProcessExit)
+      }
     }
   }
 
@@ -1266,6 +1597,47 @@ export function createMagpieEngine({ dataDir, logger, getMirror } = {}) {
           return
         }
       } catch { }
+    }
+
+    const pathname = upstreamPath.split('?')[0]
+    const revealRoute = req.method === 'POST' ? folderRevealRoute(pathname) : null
+    if (revealRoute && upstream.status >= 400) {
+      let text = ''
+      try { text = await readLimitedText(upstream, MAX_PROXY_BODY_BYTES) } catch { }
+      const folder = folderRevealErrorPath(text)
+      if (folder && await openHostFolder(folder)) {
+        logger?.info?.(`[magpie-engine] opened folder on host for ${pathname}: ${folder}`)
+        const { viewPath, wrapView } = revealRoute
+        if (viewPath) {
+          try {
+            const viewHeaders = { ...headers }
+            delete viewHeaders['content-length']
+            delete viewHeaders['content-type']
+            const viewResponse = await fetchUpstream(`${webBase}${viewPath}`, { method: 'GET', headers: viewHeaders, redirect: 'manual' })
+            if (viewResponse.ok) {
+              const viewText = await readLimitedText(viewResponse, MAX_PROXY_BODY_BYTES)
+              const payload = wrapView
+                ? JSON.stringify({ view: JSON.parse(viewText) })
+                : viewText
+              res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+              res.end(payload)
+              return
+            }
+          } catch (error) {
+            logger?.warn?.(`[magpie-engine] folder was opened, but ${viewPath} could not be read back: ${String(error?.message ?? error)}`)
+          }
+        }
+        res.writeHead(204)
+        res.end()
+        return
+      }
+      for (const [key, value] of upstream.headers) {
+        if (STRIPPED_UPSTREAM_HEADERS.has(key)) continue
+        res.setHeader(key, value)
+      }
+      res.statusCode = upstream.status
+      res.end(text)
+      return
     }
 
     for (const [key, value] of upstream.headers) {

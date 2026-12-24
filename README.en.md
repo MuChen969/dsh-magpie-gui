@@ -26,7 +26,7 @@
 | **🖥️ Official workbench, untouched** | A **Magpie GUI** entry in the sidebar opens the official Magpie Web GUI in an iframe in the main area — providers, Agents, routes, gateways, usage, masking and plugins, all identical to upstream. The shell follows DSH's light/dark theme and interface language. |
 | **📦 Manual install, on demand** | Nothing is downloaded when the plugin activates. Open **Magpie GUI → Bundle settings** (gear button in the sidebar panel) and click **Install engine** to fetch the platform binary from official GitHub and verify it against the official `SHA256SUMS` (rejecting on mismatch). Already-verified local copies are reused; a binary replaced by the engine's self-update is accepted only if it matches the official `SHA256SUMS` for the reported version. |
 | **🔁 GitHub mirror acceleration** | Set a mirror URL prefix to speed up binary downloads; it persists after saving. Invalid addresses are rejected with a message instead of being silently cleared. For security, release metadata and checksums always come from official GitHub — a mirror cannot influence verification. |
-| **🧩 Isolated built-in instance** | The engine runs in a DSH-managed private directory `~/.dsh/Magpie-Engine` on a random port, never calling or interfering with any external Magpie installation. |
+| **🧩 Isolated built-in instance** | The engine runs in a DSH-managed private directory `~/.dsh/Magpie-Engine`. It reuses its previous gateway port when possible so the DSH connection keeps working, never calls or interferes with any external Magpie installation, clears stale engines left by the same data directory before starting, and prevents multiple DSH processes from running engines on that directory at the same time. |
 | **⚡ Auto-start with DSH** | When installed, the engine starts automatically on every DSH launch; when absent, startup is skipped (no silent download). Manual start/stop and on-demand start when opening the workbench are also supported. |
 | **🔍 Duplicate detection** | Detects only other Magpie plugins inside DSH and warns you, avoiding duplicated resource usage. |
 | **🔗 Models managed by the official integration** | The plugin **does not sync models or write any provider**. The model list is fully managed by Magpie's official "Connect to DeepSeek Harness" feature, avoiding conflicts with the desktop Magpie model setup. |
@@ -58,7 +58,7 @@ dsh plugin --profile web add dsh-magpie-gui
 To pin the version:
 
 ```sh
-dsh plugin --profile web add dsh-magpie-gui@1.0.2
+ dsh plugin --profile web add dsh-magpie-gui@1.0.3
 ```
 
 To update:
@@ -95,7 +95,7 @@ Installing the plugin and installing the engine are two separate steps; installi
 
 | Symptom | Fix |
 |---|---|
-| `dsh-magpie-gui` is not found in the plugin panel | Enter the full package name; or use the exact version `dsh-magpie-gui@1.0.2` / the Git URL. |
+| `dsh-magpie-gui` is not found in the plugin panel | Enter the full package name; or use the exact version `dsh-magpie-gui@1.0.3` / the Git URL. |
 | No Magpie GUI entry in the sidebar after installation | Make sure the plugin is enabled; fully quit and reopen DSH Desktop, or restart `dsh web` and refresh the page. |
 | The workbench says the engine is not installed | Open **Magpie GUI → Bundle settings → Install engine**; the plugin never downloads the engine automatically. |
 | The engine download is slow or fails | Configure a working GitHub mirror in Bundle settings and retry; official GitHub must still be reachable (for checksums). |
@@ -153,7 +153,7 @@ All interfaces accept only loopback addresses (`127.0.0.1` / `localhost`). On to
 | The workbench says the engine is not installed | Click **Install engine** in the panel — it opens this plugin's **Bundle settings** panel, where you click **Install engine**. |
 | Files remain after uninstall | Uninstall cleans the engine, data and mirror config; on Windows a brief file lock is retried. When cleanup cannot be confirmed (data directory still locked, or DSH exits before cleanup finishes) the plugin keeps the data and says so in the log; remove again later or delete `~/.dsh/Magpie-Engine` and `~/.dsh/dsh-magpie-settings.json` manually. |
 | Saving a mirror reports it is invalid | Mirrors must be `https://` prefixes on public domain names; `http://`, IP literals, `localhost`, `.local`/`.internal` and similar are rejected without saving and the previous setting stays in effect. |
-| Another Magpie plugin detected | This plugin uses a fully separate built-in instance (own directory and random port), so there is no conflict; decide for yourself whether you need two instances. |
+| Another Magpie plugin detected | This plugin uses a fully separate built-in instance (own directory and gateway port), so there is no conflict; decide for yourself whether you need two instances. |
 | No models in the workbench | The plugin does not sync models. Use the official Magpie GUI's "Connect to DeepSeek Harness" feature so the official integration writes the `magpie-ai` provider. |
 | Models fail after restarting DSH | Models are managed by Magpie's official integration; check its connection status in the Magpie GUI — the plugin does not modify model routes. |
 | UI not updated after code changes | Refresh the DSH interface once (or restart DSH) to load the latest plugin code. |

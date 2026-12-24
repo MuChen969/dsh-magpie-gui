@@ -19,6 +19,9 @@ const DEFAULT_SETTINGS = {
 const REMOVE_DIR_ATTEMPTS = 10
 const REMOVE_DIR_RETRY_DELAY_MS = 300
 const DENY_HEADERS = { 'cache-control': 'no-store' }
+const AUTO_START_MAX_ATTEMPTS = 8
+const AUTO_START_RETRY_DELAYS_MS = [1000, 2000, 3000, 4000, 5000, 5000, 5000]
+const TRANSIENT_AUTO_START_FAILURE = /another DSH process .* is already using the embedded Magpie engine|could not acquire the embedded Magpie engine lock|stale Magpie engine process\(es\)|engine process \d+ is still running after termination/
 
 function sanitizeSettings(input) {
   const source = input && typeof input === 'object' ? input : {}
@@ -39,6 +42,7 @@ export function apply(ctx) {
   let disposed = false
   let operationEpoch = 0
   let maintenance = false
+  let autoStartCancelled = false
 
   async function loadSettings() {
     try {
@@ -504,6 +508,7 @@ export function apply(ctx) {
       if (rejectIfBusy(res)) return
       try {
         bumpEpoch()
+        autoStartCancelled = true
         const s = await engine.stop()
         sendJson(res, 200, { ok: true, state: s.state })
       } catch (error) {
@@ -540,36 +545,75 @@ export function apply(ctx) {
     },
   })
 
-  void settingsReady.then(async () => {
-    if (disposed) return
+  // A restart can overlap with the previous DSH host still shutting down (its
+  // engine lock/process is briefly alive). Keep retrying briefly instead of
+  // giving up after the first failed automatic start.
+  async function runAutomaticStart() {
+    if (disposed || autoStartCancelled) return
     if (!managedBinaryInfo(DATA_DIR).exists) {
+      diag('automatic start skipped: engine binary is not installed')
       ctx.logger?.info?.('[dsh-magpie] engine not installed; skipping automatic start')
       return
     }
-    try {
-      const s = await engine.start()
-      if (disposed) return
-      bumpEpoch()
-      if (s.state !== 'ready') {
-        ctx.logger?.warn?.(`[dsh-magpie] automatic engine start ended in state=${s.state}: ${s.error ?? ''}`)
+    for (let attempt = 1; attempt <= AUTO_START_MAX_ATTEMPTS; attempt++) {
+      if (disposed || autoStartCancelled) {
+        diag(`automatic start cancelled before attempt ${attempt}`)
         return
       }
-      ctx.logger?.info?.(`[dsh-magpie] engine started at ${s.gatewayUrl}`)
-    } catch (error) {
-      if (!disposed) ctx.logger?.warn?.(`[dsh-magpie] automatic engine start failed: ${String(error?.message ?? error)}`)
+      diag(`automatic start attempt ${attempt}/${AUTO_START_MAX_ATTEMPTS} begin (host pid ${process.pid})`)
+      let failure = null
+      try {
+        const s = await engine.start()
+        if (disposed) return
+        bumpEpoch()
+        if (s.state === 'ready') {
+          diag(`automatic start succeeded at ${s.gatewayUrl}`)
+          ctx.logger?.info?.(`[dsh-magpie] engine started at ${s.gatewayUrl}`)
+          return
+        }
+        failure = `engine state=${s.state}: ${s.error ?? ''}`
+      } catch (error) {
+        failure = String(error?.message ?? error)
+      }
+      if (disposed || autoStartCancelled) {
+        diag(`automatic start cancelled after attempt ${attempt}`)
+        return
+      }
+      diag(`automatic start attempt ${attempt} failed: ${failure}`)
+      ctx.logger?.warn?.(`[dsh-magpie] automatic engine start attempt ${attempt} failed: ${failure}`)
+      if (!TRANSIENT_AUTO_START_FAILURE.test(failure)) {
+        diag('automatic start failed for a non-transient reason; not retrying')
+        return
+      }
+      if (attempt === AUTO_START_MAX_ATTEMPTS) break
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, AUTO_START_RETRY_DELAYS_MS[attempt - 1])
+        timer.unref?.()
+      })
     }
-  }).catch((error) => {
+    diag('automatic start gave up after all attempts')
+    ctx.logger?.warn?.('[dsh-magpie] automatic engine start gave up after all attempts')
+  }
+
+  void settingsReady.then(runAutomaticStart).catch((error) => {
     if (!disposed) ctx.logger?.warn?.(`[dsh-magpie] settings load failed: ${String(error?.message ?? error)}`)
   })
 
   async function cleanup() {
     if (disposed) return
     disposed = true
+    diag('plugin cleanup begin')
     for (const disposer of disposers) disposer()
     uninstallWatch.dispose()
     invalidateDuplicateCache()
     await saveQueue
-    await engine.close()
+    try {
+      await engine.close()
+      diag('plugin cleanup finished')
+    } catch (error) {
+      diag(`plugin cleanup failed: ${String(error?.message ?? error)}`)
+      throw error
+    }
   }
   try { ctx.effect(() => cleanup) } catch { }
   return cleanup

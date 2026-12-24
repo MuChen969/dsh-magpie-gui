@@ -345,9 +345,10 @@ window.__ModuleLoader__.load({
       return readApi(r)
     }
 
-    const statusState = { snapshot: null, failed: false, listeners: new Set() }
+    const statusState = { snapshot: null, failed: false, listeners: new Set(), transientUntil: 0 }
 
     function publishStatus(info, failed = false) {
+      statusState.transientUntil = 0
       statusState.snapshot = info
       statusState.failed = Boolean(failed)
       for (const fn of statusState.listeners) {
@@ -361,10 +362,11 @@ window.__ModuleLoader__.load({
       return () => { statusState.listeners.delete(fn) }
     }
 
-    async function refreshStatus(isAlive = () => true) {
+    async function refreshStatus(isAlive = () => true, options = {}) {
       try {
         const info = await apiGet('/install/status')
         if (!isAlive()) return null
+        if (options.preserveTransient && Date.now() < statusState.transientUntil) return info
         publishStatus(info, !info || info.ok === false)
         return info
       } catch {
@@ -379,6 +381,7 @@ window.__ModuleLoader__.load({
         ? statusState.snapshot
         : { ok: true, installed: true }
       publishStatus({ ...base, ok: true, engineState }, false)
+      statusState.transientUntil = Date.now() + 15000
     }
 
     const SIDEBAR_STATUS_CSS = `
@@ -396,6 +399,14 @@ window.__ModuleLoader__.load({
       if (!failed && info && info.ok !== false && !info.installed) return null
       const status = cardStatus(info, failed)
       return { tone: status.sidebarTone, label: t(status.labelKey), ...(status.pulse ? { pulse: true } : {}) }
+    }
+
+    function statusPollDelay(info, failed) {
+      if (failed || !info || info.ok === false) return 3000
+      if (info.install && info.install.installing) return 1200
+      if (!info.installed) return 5000
+      if (info.engineState !== 'ready') return 1500
+      return 15000
     }
 
     const ENGINE_STATUS_TABLE = {
@@ -421,9 +432,33 @@ window.__ModuleLoader__.load({
 
       React.useEffect(() => {
         let alive = true
+        let timer = null
         const unsubscribe = subscribeStatus((info, failed) => setStatus(sidebarStatus(info, failed)))
-        void refreshStatus(() => alive)
-        return () => { alive = false; unsubscribe() }
+        function schedule(info, failed) {
+          if (!alive) return
+          if (timer) clearTimeout(timer)
+          timer = setTimeout(() => { void poll() }, statusPollDelay(info, failed))
+        }
+        async function poll() {
+          const info = await refreshStatus(() => alive, { preserveTransient: true })
+          if (!alive) return
+          schedule(statusState.snapshot, statusState.failed)
+        }
+        function wake() {
+          if (!alive || document.hidden) return
+          if (timer) clearTimeout(timer)
+          timer = setTimeout(() => { void poll() }, 0)
+        }
+        void poll()
+        document.addEventListener('visibilitychange', wake)
+        window.addEventListener('focus', wake)
+        return () => {
+          alive = false
+          if (timer) clearTimeout(timer)
+          unsubscribe()
+          document.removeEventListener('visibilitychange', wake)
+          window.removeEventListener('focus', wake)
+        }
       }, [])
 
       return h('span', {
@@ -483,7 +518,10 @@ window.__ModuleLoader__.load({
               }
             })
         }).catch((err) => {
-          if (alive) setError(errText(err))
+          if (!alive) return
+          setError(errText(err))
+          // Drop the optimistic "starting" state so the sidebar shows the real state.
+          void refreshStatus(() => alive)
         })
         return () => { alive = false }
       }, [])
