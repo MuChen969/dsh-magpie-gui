@@ -24,6 +24,8 @@
 | | |
 |---|---|
 | **🖥️ 官方工作台，原汁原味** | 侧边栏新增 **Magpie GUI** 入口，主区域以 iframe 承载 Magpie 官方 Web GUI —— 供应商、Agent、路由、网关、用量、脱敏、插件等功能与官方一致。工作台跟随 DSH 的明暗主题与界面语言。 |
+| **🔐 浏览器登录兼容** | 在嵌入的 Magpie GUI 中点击 Gemini CLI 等订阅登录时，登录页由默认浏览器打开，界面正常进入等待授权状态；已兼容 DSH Desktop 接管 `window.open` 与 iframe 弹窗沙箱，不再误报「浏览器拦下了登录页面」。普通浏览器中真实的弹窗拦截提示仍会保留。 |
+| **📁 Windows 原生文件夹选择** | 在 Magpie 的「同步与备份 → 数据文件夹 → 移动…」中点击「选择文件夹…」，Windows 上会弹出系统现代原生 `IFileOpenDialog` 选择器；选好后插件自动重启引擎完成迁移并刷新界面，Magpie 在原位置留下链接，也支持「移回本机」。非 Windows 或系统选择器不可用时保持官方 Web 模式提示。 |
 | **📦 手动安装，按需下载** | 插件激活时**不自动下载**。在侧边栏 **Magpie GUI → 插件设置**（齿轮按钮）中点击「安装引擎」，从官方 GitHub 下载对应平台程序，并用官方 `SHA256SUMS` 双重校验，失败即拒绝使用。已校验的本地副本会复用；引擎自更新后的新二进制同样必须与官方 `SHA256SUMS` 一致才会被接受。 |
 | **🔁 GitHub 镜像加速** | 可填写镜像地址前缀加速二进制下载，保存后长期生效；非法地址会被拒绝并提示，不会静默清空。出于安全，发布元数据与校验和始终走官方 GitHub，镜像无法影响校验结果。 |
 | **🧩 独立内置实例** | 引擎运行在 DSH 管理的私有目录 `~/.dsh/Magpie-Engine`，优先复用上次的网关端口以保持 DSH 接入配置有效，不调用、不干扰本机外部安装的 Magpie。启动前会清理同一数据目录遗留的旧引擎，并在启动引擎时阻止多个 DSH 进程在同一目录同时运行引擎。 |
@@ -58,7 +60,7 @@ dsh plugin --profile web add dsh-magpie-gui
 如需固定版本：
 
 ```sh
- dsh plugin --profile web add dsh-magpie-gui@1.0.3
+ dsh plugin --profile web add dsh-magpie-gui@1.0.4
 ```
 
 更新插件：
@@ -95,7 +97,7 @@ dsh plugin --profile web update dsh-magpie-gui@latest
 
 | 现象 | 处理 |
 |---|---|
-| 插件面板搜索不到 `dsh-magpie-gui` | 直接输入完整包名；或改用精确版本 `dsh-magpie-gui@1.0.3` / Git 地址。 |
+| 插件面板搜索不到 `dsh-magpie-gui` | 直接输入完整包名；或改用精确版本 `dsh-magpie-gui@1.0.4` / Git 地址。 |
 | 安装后侧边栏没有 Magpie GUI | 确认插件已启用；Desktop 完全退出并重新打开，Web 重启 `dsh web` 并刷新页面。 |
 | 工作台提示引擎未安装 | 打开 **Magpie GUI → 插件设置 → 安装引擎**；插件本身不会自动下载引擎。 |
 | 引擎下载很慢或失败 | 在插件设置中配置可用的 GitHub 镜像后重试；官方 GitHub 仍需可达（用于校验和）。 |
@@ -110,6 +112,7 @@ dsh plugin --profile web update dsh-magpie-gui@latest
 4. **配置模型**：在嵌入的官方 GUI 中使用其「接入 DeepSeek Harness」功能——官方会写入 `magpie-ai` provider 并设置默认模型。插件本身不改任何模型路由。
 5. **仅卸载引擎**：插件设置页的「卸载引擎」会删除引擎二进制与私有数据，但**保留 GitHub 镜像配置**，之后可重新安装。安装进行中点击卸载会立即中止下载。
 6. **卸载插件**：在 DSH 插件面板卸载即可，自动清理 `~/.dsh/Magpie-Engine` 与 `~/.dsh/dsh-magpie-settings.json`，不留残余。清理会在卸载结算后约 1.5 秒的静默窗口后执行；若 DSH 在此之前退出，残留文件需手动删除。若曾禁用插件并重启过 DSH，休眠监听已随进程结束，请先重新启用一次再移除，或手动删除上述路径。
+7. **迁移数据目录（可选）**：在 Magpie GUI 的「设置 → 同步与备份 → 数据文件夹」点击「移动…」，再点「选择文件夹…」。Windows 上会弹出系统现代原生文件夹选择器；选择目标文件夹后插件自动重启引擎并刷新界面，Magpie 把配置与缓存移动到所选目录下的 `magpie` 文件夹并在原位置留下链接。之后可用同一处的「移回本机」恢复。
 
 ---
 
@@ -156,6 +159,8 @@ dsh plugin --profile web update dsh-magpie-gui@latest
 | 检测到其他 Magpie 插件 | 本插件使用完全独立的内置实例（独立目录与网关端口），不会冲突；请自行评估是否需要两份实例。 |
 | 工作台里没有模型 | 插件不自行同步模型。请在官方 Magpie GUI 中用其「接入 DeepSeek Harness」功能，由官方写入 `magpie-ai` provider。 |
 | 重启 DSH 后模型无法调用 | 模型由 Magpie 官方接入管理，请在 Magpie GUI 中检查其接入状态；插件不修改任何模型路由。 |
+| 登录时提示「浏览器拦下了登录页面」 | 新版已兼容内嵌界面的浏览器登录：点击「重新打开」或重新发起登录，登录页会由默认浏览器打开；若默认浏览器仍未弹出，可点击「复制链接」到浏览器中打开。 |
+| 移动数据目录时无法选择文件夹 | Windows 上点击「选择文件夹…」会弹出系统现代原生文件夹选择器，选择后引擎自动重启并完成迁移；非 Windows 保持官方 Web 模式，按界面提示手动输入路径。 |
 | 修改代码后界面未更新 | 按一次 DSH 界面的刷新（或重启 DSH）以加载最新插件代码。 |
 
 ---
@@ -164,10 +169,25 @@ dsh plugin --profile web update dsh-magpie-gui@latest
 
 ```
 dsh-magpie-gui/
-├── index.js               # Host 端：路由、安装配置、引擎生命周期
-├── uninstall-watch.js     # Host 端：卸载事件状态机（区分更新/禁用/真实卸载）
-├── magpie-engine.js       # 引擎：二进制下载校验、进程管理、GUI 反向代理、重复检测
-├── client.js              # Client 端：侧边栏入口、iframe 面板、插件设置面板
+├── index.js               # Host 入口：导出 inject / apply
+├── host/                  # Host 模块：路由、设置、HTTP 守卫、自动启动、卸载清理
+├── magpie-engine.js       # 引擎入口：兼容导出
+├── engine/                # 引擎模块：镜像校验、下载校验、进程与锁、代理、HTML 重写、原生文件夹选择
+├── uninstall-watch.js     # 卸载监听入口：兼容导出
+├── uninstall/             # 卸载监听模块：事件状态机与实例代际
+├── client/                # Client 端独立目录（package.json exports["./client"] → client/index.js）
+│   ├── index.js           # 入口：注册 slot、locale 与外观桥接
+│   ├── client.state.js    # 共享状态与翻译函数
+│   ├── client.constants.js # UI 原语、常量与错误码映射
+│   ├── client.locale.js   # 中英文文案
+│   ├── client.icons.js    # 图标组件
+│   ├── client.styles.js   # 样式与按钮类名
+│   ├── client.api.js      # 后端接口封装
+│   ├── client.appearance.js # 主题/语言桥接与面板切换
+│   ├── client.status.js   # 引擎状态与侧边栏状态点
+│   ├── client.dialog.js   # 卸载确认弹窗
+│   ├── client.install-card.js # 插件设置卡片
+│   └── client.panels.js   # 工作台与设置面板
 ├── cordis.patch.yml       # DSH Loader 补丁
 ├── locale/                # 中英文显示元数据
 ├── icon.svg               # 插件图标
@@ -175,6 +195,8 @@ dsh-magpie-gui/
 ├── README.en.md           # 英文说明
 └── CHANGELOG.md           # 更新记录
 ```
+
+> `client/client.*.js` 的命名与同目录布局由 DSH Client 分包契约决定：入口 `client/index.js` 通过 `__ModuleLoader__.load({ id: 'dsh-magpie-gui', deps: ['./client.<name>.js'] })` 声明依赖，DSH 从入口所在目录加载这些分包。
 
 ## 更新记录
 

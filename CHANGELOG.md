@@ -2,6 +2,24 @@
 
 本项目遵循语义化版本；每条记录对应 GitHub Releases 中的同名标签。
 
+## v1.0.4 — 2026-12-26
+
+### 架构重构：模块化与目录化
+
+- 将原先集中在 `client.js`、`magpie-engine.js`、`index.js`、`uninstall-watch.js` 的代码按职责拆分为 `client/`、`engine/`、`host/`、`uninstall/` 四个目录；根入口保留为薄转发与兼容导出，现有导入路径和对外行为不变。
+- `client/` 遵循 DSH Client 分包契约：`package.json` 的 `exports["./client"]` 指向 `client/index.js`，入口通过 `__ModuleLoader__.load` 声明 11 个 `client/client.<name>.js` 分包（api、appearance、constants、dialog、icons、install-card、locale、panels、state、status、styles）；分包文件名与同目录布局由加载器约束。
+- `engine/` 拆分出二进制与版本校验、镜像校验、下载、进程与锁、代理、HTML 路径重写与浏览器桥接、引擎状态等模块；`host/` 拆分路由、设置存储、HTTP 守卫、自动启动、运行时与卸载清理；`uninstall/` 拆分卸载监听状态机、实例代际与常量。
+- 保持零第三方运行时依赖、无构建步骤：服务端模块使用原生 ESM，客户端分包由 DSH 客户端模块加载器直接加载。
+- `package.json` 的 `files` 更新为发布 `client`、`engine`、`host`、`uninstall` 目录，移除已删除的 `client.js` 单文件；`exports["./client"]` 由 `./client.js` 改为 `./client/index.js`。
+- 中英文 README 的目录结构说明同步更新，并补充 `client/client.*.js` 分包命名与加载位置的约定说明。
+
+### 嵌入式界面兼容性修复
+
+- 修复嵌入的 Magpie Web UI 在 Gemini CLI 等订阅登录时误报「浏览器拦下了登录页面」：为 iframe 沙箱增加 `allow-popups` 与 `allow-popups-to-escape-sandbox`；浏览器桥接层在 Electron 桌面端兼容 DSH 主进程接管 `window.open` 后返回 `null` 的行为，返回最小窗口桩对象，让 Magpie 正常进入「请在浏览器中完成…登录」等待状态，登录页仍由系统默认浏览器打开；普通浏览器保留原生弹窗拦截判断。
+- 修复「数据文件夹 → 移动… → 选择文件夹…」在 Web 模式报 `in the browser magpie can't show a folder picker: type the folder's path`：在 Windows 宿主上通过 PowerShell + C# COM 调用系统 `IFileOpenDialog`（`FOS_PICKFOLDERS`），提供现代原生文件夹选择器；代理对缺少 `dir` 的 `POST /api/datafolder/move` 注入用户所选路径，取消选择时返回当前数据目录视图，使 Magpie 确认框静默关闭而不显示报错。
+- 数据目录移动/移回在 Web 模式下只写入 `view.pending` 且不会自行重启：代理在 `datafolder/move` 与 `datafolder/home` 成功返回 pending 后自动重启嵌入式引擎，由 Magpie 完成实际迁移并在旧位置留下链接；浏览器桥接层依据响应头在引擎恢复后刷新内嵌页面。
+- 非 Windows 或系统选择器不可用时保持原有上游报错回退，不改变官方引擎的迁移语义与数据格式。
+
 ## v1.0.3 — 2026-12-24
 
 ### 嵌入式引擎生命周期修复

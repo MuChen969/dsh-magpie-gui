@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Magpie GUI",
-    "description": "把 Magpie 官方模型管理工作台搬进 DeepSeek Harness：侧边栏直接管理供应商、路由、网关与模型接入。引擎经 SHA-256 双重校验后安装，随 DSH 自动启动；模型由 Magpie 官方接入功能管理。支持 GitHub 镜像加速、手动启停与卸载引擎，界面跟随 DSH 主题与语言。",
+    "description": "把 Magpie 官方模型管理工作台搬进 DeepSeek Harness：侧边栏直接管理供应商、路由、网关与模型接入。引擎经 SHA-256 双重校验后安装，随 DSH 自动启动；模型由 Magpie 官方接入功能管理。支持 GitHub 镜像加速、手动启停与卸载引擎，界面跟随 DSH 主题与语言；Windows 上提供系统原生文件夹选择器迁移数据目录，并兼容内嵌界面的浏览器登录流程。",
     "detail": "docs/DETAIL.md"
   }
 }

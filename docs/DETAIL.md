@@ -25,7 +25,10 @@
 - 引擎已安装时随 DSH 自动启动；未安装时跳过启动，不自动下载。重启 DSH 时若上一个宿主仍占用引擎锁或残留引擎尚未退出，会自动退避重试（最多 8 次，退避间隔合计约 25 秒）；二进制校验失败等确定性错误不重试。自动启停记录写入 `~/.dsh/Magpie-Engine/host-diag.log`。
 - DSH 退出时，Cordis 清理会停止引擎；进程 `exit` 事件还会同步终止仍归本宿主所有的引擎并释放锁（Windows 终止整个进程树，macOS/Linux 仅终止引擎主进程），作为优雅清理超时（DSH 为 5 秒）或被强制退出时的兜底。被操作系统强杀或崩溃时无法运行同步清理，遗留进程会在下次启动时由上面的启动清理接管。
 - 侧边栏状态点随引擎状态更新：引擎未就绪时每 1.5 秒刷新，就绪后每 15 秒刷新；安装中每 1.2 秒、状态获取失败每 3 秒、未安装每 5 秒刷新。窗口重新可见/获得焦点时立即刷新。手动启停或打开工作台期间的临时状态最多保留 15 秒，操作结束或失败后立即刷新真实状态。引擎启动期间服务端状态为 `starting`（自动启动重试的退避间隙短暂显示为 `stopped`），就绪后为 `ready`（绿色）。
-- 嵌入式引擎以官方 `magpie web` 模式运行，官方网页本身不提供系统文件夹能力；当官方接口返回“in the browser magpie can't open folders: it is …”时，插件代理会提取官方已校验的目录路径，在 DSH 宿主上用系统文件管理器打开它，并返回官方成功响应（数据目录、日志、自动备份、同步、资源库等打开文件夹操作适用）。官方网页模式的系统文件夹选择器仍不可用，界面会提示手动输入路径；Agent 配置文件定位在网页模式下被官方直接拒绝（`showing a file is only for the desktop app`），不在此兼容层范围内。
+- 嵌入式引擎以官方 `magpie web` 模式运行。打开数据目录、日志、自动备份、同步、资源库等文件夹时，若官方接口返回“in the browser magpie can't open folders: it is …”，插件代理会提取官方已校验的目录路径，在 DSH 宿主上用系统文件管理器打开它，并返回官方成功响应。
+- 「数据文件夹 → 移动… → 选择文件夹…」在 Windows 宿主上由插件通过 Windows PowerShell 调用系统 COM `IFileOpenDialog`（`FOS_PICKFOLDERS`），弹出 Windows 现代原生文件夹选择器，并把所选路径注入官方 `POST /api/datafolder/move` 的 `dir` 字段；取消选择时返回当前数据目录视图，让 Magpie 确认框静默关闭而不显示报错。官方 Web 模式只会记录待移动目标（`view.pending`），因此插件在 `datafolder/move` 与 `datafolder/home` 成功返回 pending 后自动重启嵌入式引擎，由 Magpie 完成实际迁移并在原位置留下链接，随后自动刷新内嵌页面。非 Windows 或系统选择器不可用时保持官方网页模式的错误提示与手动输入路径行为。
+- 嵌入界面的订阅登录（如 Gemini CLI）通过默认浏览器完成：插件为 iframe 开启弹窗许可（`allow-popups`、`allow-popups-to-escape-sandbox`），并兼容 DSH Desktop 接管 `window.open` 后返回 `null` 的行为，使 Magpie 正常进入等待授权状态；普通浏览器中真实的弹窗拦截提示仍按原生规则保留。
+- Agent 配置文件定位在网页模式下被官方直接拒绝（`showing a file is only for the desktop app`），不在此兼容层范围内。
 - 可在插件设置页手动启停，或在打开工作台时按需启动；只有引擎真正就绪时才会报告启动成功。
 - 工作台外壳使用 DSH 的 slot、主题 token 与语言服务，跟随宿主明暗主题与界面语言切换。
 
