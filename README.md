@@ -40,7 +40,7 @@
 
 ## 📦 安装
 
-适用于 DeepSeek Harness（DSH）`0.3.x`（`engines.dsh: ^0.3.0-rc.1`，即 ≥ 0.3.0-rc.1 且 < 0.4.0），Web 版与 Desktop 版均支持。
+适用于 DeepSeek Harness（DSH）`0.4.x`（含 `0.4.0-rc.1` 预发布版；`engines.dsh: ^0.4.0-rc.1`，即 ≥ 0.4.0-rc.1 且 < 0.5.0），Web 版与 Desktop 版均支持。
 
 > 本包是 DSH 插件，通过 DSH 的插件管理安装；不是独立的 Node CLI，无需 `npm install` 到项目或全局。
 
@@ -60,7 +60,7 @@ dsh plugin --profile web add dsh-magpie-gui
 如需固定版本：
 
 ```sh
- dsh plugin --profile web add dsh-magpie-gui@1.0.4
+  dsh plugin --profile web add dsh-magpie-gui@1.0.5
 ```
 
 更新插件：
@@ -97,7 +97,7 @@ dsh plugin --profile web update dsh-magpie-gui@latest
 
 | 现象 | 处理 |
 |---|---|
-| 插件面板搜索不到 `dsh-magpie-gui` | 直接输入完整包名；或改用精确版本 `dsh-magpie-gui@1.0.4` / Git 地址。 |
+| 插件面板搜索不到 `dsh-magpie-gui` | 直接输入完整包名；或改用精确版本 `dsh-magpie-gui@1.0.5` / Git 地址。 |
 | 安装后侧边栏没有 Magpie GUI | 确认插件已启用；Desktop 完全退出并重新打开，Web 重启 `dsh web` 并刷新页面。 |
 | 工作台提示引擎未安装 | 打开 **Magpie GUI → 插件设置 → 安装引擎**；插件本身不会自动下载引擎。 |
 | 引擎下载很慢或失败 | 在插件设置中配置可用的 GitHub 镜像后重试；官方 GitHub 仍需可达（用于校验和）。 |

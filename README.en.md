@@ -40,7 +40,7 @@ The UI follows DSH's official design language: controls are built on host tokens
 
 ## 📦 Installation
 
-Applies to DeepSeek Harness (DSH) `0.3.x` (`engines.dsh: ^0.3.0-rc.1`, i.e. ≥ 0.3.0-rc.1 and < 0.4.0). Both DSH Web and DSH Desktop are supported.
+Applies to DeepSeek Harness (DSH) `0.4.x` (including the `0.4.0-rc.1` prerelease; `engines.dsh: ^0.4.0-rc.1`, i.e. ≥ 0.4.0-rc.1 and < 0.5.0). Both DSH Web and DSH Desktop are supported.
 
 > This package is a DSH plugin installed through DSH's plugin manager. It is not a standalone Node CLI and does not need `npm install` in a project or globally.
 
@@ -60,7 +60,7 @@ dsh plugin --profile web add dsh-magpie-gui
 To pin the version:
 
 ```sh
- dsh plugin --profile web add dsh-magpie-gui@1.0.4
+  dsh plugin --profile web add dsh-magpie-gui@1.0.5
 ```
 
 To update:
@@ -97,7 +97,7 @@ Installing the plugin and installing the engine are two separate steps; installi
 
 | Symptom | Fix |
 |---|---|
-| `dsh-magpie-gui` is not found in the plugin panel | Enter the full package name; or use the exact version `dsh-magpie-gui@1.0.4` / the Git URL. |
+| `dsh-magpie-gui` is not found in the plugin panel | Enter the full package name; or use the exact version `dsh-magpie-gui@1.0.5` / the Git URL. |
 | No Magpie GUI entry in the sidebar after installation | Make sure the plugin is enabled; fully quit and reopen DSH Desktop, or restart `dsh web` and refresh the page. |
 | The workbench says the engine is not installed | Open **Magpie GUI → Bundle settings → Install engine**; the plugin never downloads the engine automatically. |
 | The engine download is slow or fails | Configure a working GitHub mirror in Bundle settings and retry; official GitHub must still be reachable (for checksums). |

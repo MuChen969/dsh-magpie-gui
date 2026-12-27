@@ -2,6 +2,14 @@
 
 本项目遵循语义化版本；每条记录对应 GitHub Releases 中的同名标签。
 
+## v1.0.5 — 2026-12-27
+
+### 适配 DSH 0.4
+
+- `engines.dsh` 由 `^0.3.0-rc.1` 改为 `^0.4.0-rc.1`：插件现在面向最新版 DSH `0.4.0-rc.1`（≥ 0.4.0-rc.1 且 < 0.5.0），不再被版本声明拒绝加载；`0.3.x` 不在支持范围内。
+- 对照 0.3→0.4 官方升级指南逐项核对插件用到的宿主与客户端接口：`webServer.register/getOrigin`、`pluginManager.listBundles`、`plugin-manager/operation` 事件、客户端 `ui-sidebar` / `ui-layout` / `ui-plugin-manager` 注入与 `__ModuleLoader__` 分包契约在 `0.4.0-rc.1` 中签名不变，无需代码改动。
+- 中英文 README 的兼容范围说明同步更新为 DSH `0.4.x`（含 `0.4.0-rc.1` 预发布版）。
+
 ## v1.0.4 — 2026-12-26
 
 ### 架构重构：模块化与目录化
