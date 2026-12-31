@@ -116,6 +116,18 @@ Installing the plugin and installing the engine are two separate steps; installi
 
 ---
 
+## ⏳ Engine self-update and startup progress
+
+About 5 seconds after `magpie web` starts, the engine checks for updates on its own. An urgent release (its notes carry `**Urgent release:**`) is downloaded at once as a full package (~140 MB), then installed and restarted into the new version. The gateway may not be ready during that time; the plugin no longer mistakes a slow start for a failure:
+
+- The startup supervisor reads the engine's self-update signals (`/api/update` `state/step/done/total/speed`, the `.new` download file under the update dir, `update-fetched.json` / `update-behind.json`, and the pid/version in `gateway.json`). With a signal present it enters “self-updating”, keeps the process alive and only extends the deadline on real progress; without a signal the ~20s baseline still applies.
+- When the network stalls: the panel refreshes a progress card every second (percent, downloaded/total, speed, ETA, current step, seconds since last progress). After 15s without progress it turns amber; after 120s without progress the plugin stops the stalled engine and retries; one start attempt is capped at 15 minutes.
+- For the few seconds after a self-update swapped the binary, hash verification waits within a grace window for the new version to report itself and then checks the official `SHA256SUMS`; the sidecar is only rewritten after a match — an unverified binary is never run.
+- A new engine process spawned by the engine's own self-update restart (same ports, same key, new pid) is adopted automatically instead of being reported as an error or killed.
+- Failures carry an `errorCode` and the engine log path `<dataDir>/logs/engine-*.log` (last 8 kept); automatic start retries retryable codes with exponential backoff (1/2/4/8/15/30s, 10-minute budget) and does not retry deterministic failures such as `BINARY_UNVERIFIED`.
+
+---
+
 ## 🔐 Security boundary
 
 The embedded official GUI is a **third-party executable downloaded from GitHub**. Here is how the plugin handles it:

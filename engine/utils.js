@@ -20,8 +20,10 @@ export function readJsonFile(file) {
   try { return JSON.parse(readFileSync(file, 'utf8')) } catch { return null }
 }
 
-export function engineError(message) {
-  return new Error(`[magpie-engine] ${message}`)
+export function engineError(message, code) {
+  const error = new Error(`[magpie-engine] ${message}`)
+  if (code) error.code = code
+  return error
 }
 
 export function targetKey() {

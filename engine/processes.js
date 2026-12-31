@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { promises as fsp, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -285,21 +285,39 @@ export async function listEmbeddedEnginePids(binary, logger) {
   return [...pids].filter(processAlive)
 }
 
-async function terminateEnginePid(pid) {
+// Stop an engine process tree. With `graceMs > 0` a graceful request goes
+// first (taskkill without /F on Windows, SIGTERM elsewhere) and only a
+// process still alive after that grace is forced. `waitMs` bounds the final
+// wait for the process to disappear.
+export async function terminateEnginePid(pid, { graceMs = 0, waitMs = 6000 } = {}) {
+  if (!Number.isInteger(pid) || pid <= 0) return
   if (process.platform === 'win32') {
     const systemRoot = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows'
     const taskkill = path.join(systemRoot, 'System32', 'taskkill.exe')
-    try {
-      await execFileAsync(taskkill, ['/PID', String(pid), '/T', '/F'], { timeout: 5000, windowsHide: true, env: hostToolEnv() })
-    } catch { }
-    return
+    if (graceMs > 0 && processAlive(pid)) {
+      await new Promise((resolve) => {
+        execFile(taskkill, ['/PID', String(pid), '/T'], { timeout: 5000, windowsHide: true, env: hostToolEnv() }, () => resolve())
+      })
+      const deadline = Date.now() + graceMs
+      while (processAlive(pid) && Date.now() < deadline) await sleep(150)
+    }
+    if (processAlive(pid)) {
+      await new Promise((resolve) => {
+        execFile(taskkill, ['/PID', String(pid), '/T', '/F'], { timeout: 5000, windowsHide: true, env: hostToolEnv() }, () => resolve())
+      })
+    }
+  } else {
+    try { process.kill(pid, 'SIGTERM') } catch { }
+    if (graceMs > 0) {
+      const deadline = Date.now() + graceMs
+      while (processAlive(pid) && Date.now() < deadline) await sleep(100)
+    }
+    if (processAlive(pid)) {
+      try { process.kill(pid, 'SIGKILL') } catch { }
+    }
   }
-  try { process.kill(pid, 'SIGTERM') } catch { }
-  const deadline = Date.now() + 3000
-  while (processAlive(pid) && Date.now() < deadline) await sleep(100)
-  if (processAlive(pid)) {
-    try { process.kill(pid, 'SIGKILL') } catch { }
-  }
+  const deadline = Date.now() + waitMs
+  while (processAlive(pid) && Date.now() < deadline) await sleep(150)
 }
 
 export async function reapStaleEngines(binary, logger) {

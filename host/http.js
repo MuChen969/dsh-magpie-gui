@@ -99,5 +99,14 @@ export function createDiag(file = DIAG_FILE) {
 export function engineReadyPayload(s) {
   return s.state === 'ready'
     ? { ok: true, state: s.state }
-    : { ok: false, code: 'startFailed', state: s.state, error: s.error || 'Magpie engine did not become ready' }
+    : {
+        ok: false,
+        code: 'startFailed',
+        state: s.state,
+        errorCode: s.errorCode || null,
+        phase: s.phase || null,
+        error: s.error || 'Magpie engine did not become ready',
+        update: s.update || null,
+        logPath: s.logPath || null,
+      }
 }

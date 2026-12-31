@@ -8,9 +8,12 @@ import { hostToolEnv } from './processes.js'
 export function createLockManager(s) {
   function terminateOwnedChildSync() {
     const child = s.child
-    if (!child || child.exitCode !== null || child.signalCode !== null) return
-    const pid = child.pid
-    if (!Number.isInteger(pid) || !processAlive(pid)) return
+    // The engine may have restarted itself into a new pid (adopted); track
+    // both the direct child handle and the adopted pid.
+    const pid = (child && Number.isInteger(child.pid) && child.exitCode === null && child.signalCode === null)
+      ? child.pid
+      : s.childPid
+    if (!Number.isInteger(pid) || pid <= 0 || !processAlive(pid)) return
     if (process.platform === 'win32') {
       try {
         const systemRoot = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows'
@@ -79,10 +82,10 @@ export function createLockManager(s) {
           await s.fsp.rm(s.lockFile, { force: true })
           continue
         }
-        throw engineError(`another DSH process (pid ${owner.pid}) is already using the embedded Magpie engine`)
+        throw engineError(`another DSH process (pid ${owner.pid}) is already using the embedded Magpie engine`, 'LOCK_BUSY')
       }
     }
-    throw engineError('could not acquire the embedded Magpie engine lock')
+    throw engineError('could not acquire the embedded Magpie engine lock', 'LOCK_BUSY')
   }
 
   async function releaseDataDirLock() {

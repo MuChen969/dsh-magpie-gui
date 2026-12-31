@@ -32,6 +32,18 @@
 - 可在插件设置页手动启停，或在打开工作台时按需启动；只有引擎真正就绪时才会报告启动成功。
 - 工作台外壳使用 DSH 的 slot、主题 token 与语言服务，跟随宿主明暗主题与界面语言切换。
 
+## ⏳ 启动监督与引擎自更新
+
+- 启动分阶段：`verifying`（二进制校验，含自更新宽限）→ `starting`（已 spawn，等待 web/gateway 就绪）→ `updating`（检测到引擎自更新信号）→ `restarting`（引擎自重启，接管新 pid）→ `ready`。状态接口与 `/api/dsh-magpie/install/status` 返回 `phase`、`update`（`state/step/version/done/total/percent/speedBps/etaSec/lastProgressAt/stalledMs/stalled`）、`errorCode`、`logPath`、`retry`。
+- 信号来源（只读、防御式解析）：引擎 `GET /api/update`（`state` 的 `downloading`/`ready`，`step`：`download/retry/verify/unpack/signature`，`done/total/speed`）；`<home>/agent-home/AppData/Local/magpie/update/*/*.new`（macOS/Linux 为对应 Caches/Application Support 或 .cache/.local 路径）；`config/magpie/update-fetched.json`、`update-behind.json`；`config/magpie/gateway.json` 与 `last-version`。
+- 超时（`engine/boot-policy.js`，可测试覆盖）：`baseIdleTimeoutMs=20s`（无更新信号且无进展）、`updateIdleTimeoutMs=120s`（有更新信号但无进展）、`hardCapMs=15min`（单次尝试硬上限）、`stallWarnMs=15s`（界面停滞警告）、`verifyGraceMs=60s`（哈希宽限）、`stopGraceMs=3s`（优雅停止等待）。`maxAttempts=3` 次 spawn 尝试。
+- 只有失败/停滞/关闭时才停止引擎：先优雅请求再强制（Windows `taskkill /T` 然后 `/T /F`；其它 SIGTERM→SIGKILL），杀完确认进程消失。自更新期间不杀。
+- 引擎自重启：`owned.exit` 后读 `gateway.json`，若 pid 变化、存活、地址匹配且进程属于同一二进制（`listEmbeddedEnginePids`），接管为当前引擎（`childPid`、`adopted`），继续探测就绪；启动阶段与就绪后都支持。找不到替代进程才报 `ENGINE_EXITED`。
+- 错误码：可重试 `LOCK_BUSY`、`STALE_ENGINE`、`BOOT_TIMEOUT`、`UPDATE_STALLED`、`BOOT_HARD_CAP`、`ENGINE_EXITED`、`STOP_FAILED`、`SPAWN_FAILED`；终止 `BINARY_MISSING`、`BINARY_UNVERIFIED`、`ENGINE_CLOSED`。自动启动对可重试码按 1/2/4/8/15/30s 退避（最多 8 次，总 10 分钟），旧消息正则作为兜底。
+- 校验宽限：`verifyInstalledBinaryOnce` 在哈希不符时取 `last-version` 与 `gateway.json.version` 中较大的新 tag 去官方 `SHA256SUMS` 核对；没有新 tag 且二进制刚被写入（10 分钟内）则 `pending`，由 `verifyInstalledBinaryWithGrace` 轮询最多 60 秒。官方 sums 不一致或旧二进制才是确定性失败。
+- 日志：每次 spawn 的 stdout/stderr 写入 `<dataDir>/logs/engine-<时间>-<pid>.log`，保留最近 8 个、单文件上限 4MB；失败错误附带日志尾部。
+- 客户端：`client.panels.js` 的 `EngineProgress` 每秒轮询 `/install/status` 渲染进度卡片；`client.status.js` 增加“引擎自更新中”状态点与 1 秒轮询。
+
 ## 🔗 模型由 Magpie 官方接入管理
 
 本插件**不自行同步模型、不写入任何 provider**。模型列表完全由 Magpie 官方的「接入 DeepSeek Harness」功能管理——该功能会写入 `magpie-ai` provider 与默认模型。请在嵌入的官方 Magpie GUI 中使用其官方接入功能配置模型，避免与桌面版 Magpie 的模型设置冲突。

@@ -69,6 +69,7 @@ window.__ModuleLoader__.load({
       if (failed || !info || info.ok === false) return 3000
       if (info.install && info.install.installing) return 1200
       if (!info.installed) return 5000
+      if (info.engineState === 'starting') return 1000
       if (info.engineState !== 'ready') return 1500
       return 15000
     }
@@ -85,6 +86,9 @@ window.__ModuleLoader__.load({
       }
       if (info.install && info.install.installing) {
         return { sidebarTone: 'business', tagTone: 'info', labelKey: 'status.installing', pulse: true }
+      }
+      if (info.engineState === 'starting' && info.phase === 'updating') {
+        return { sidebarTone: 'business', tagTone: 'info', labelKey: 'status.updating', pulse: true }
       }
       return ENGINE_STATUS_TABLE[info.engineState] || ENGINE_STATUS_TABLE.error
     }

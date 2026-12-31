@@ -151,6 +151,12 @@ window.__ModuleLoader__.load({
 .dsh-magpie-toast[data-kind='success']{color:var(--dsw-alias-state-success-primary)}
 @keyframes dsh-magpie-toast-in{0%{opacity:0;transform:translate(-50%,-6px)}100%{opacity:1;transform:translate(-50%,0)}}
 
+.dsh-magpie-progress--engine{width:min(440px,86vw);text-align:left}
+.dsh-magpie-progress__title{font-size:13px;line-height:20px;font-weight:500;color:var(--dsw-alias-label-primary)}
+.dsh-magpie-progress__age{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
+.dsh-magpie-progress__age[data-tone='warn']{color:var(--dsw-alias-state-warn-primary)}
+.dsh-magpie-progress__retry{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
+
 @media(prefers-reduced-motion:reduce){
   .dsh-magpie-modal-mask,.dsh-magpie-modal,.dsh-magpie-toast{animation:none}
   .dsh-magpie-spinner,.dsh-magpie-progress__fill--indeterminate{animation:none}

@@ -2,6 +2,18 @@
 
 本项目遵循语义化版本；每条记录对应 GitHub Releases 中的同名标签。
 
+## v1.0.6 — 2026-12-31
+
+### 引擎自更新期间的启动监督与实时进度
+
+- **启动不再用固定 20 秒窗口**：`engine/child.js` 的启动监督改为分阶段（`verifying / starting / updating / restarting / ready`），并读取引擎自更新信号：`/api/update` 的 `state/step/done/total/speed`、更新目录的 `.new` 下载文件、`update-fetched.json` / `update-behind.json`，以及 `gateway.json` 的 pid/version。有更新信号时进入 `updating`，**不杀进程、只在实际有进展时续期**；无信号仍按 20 秒基准；更新停滞 120 秒或单次尝试超过 15 分钟才停止。新增 `engine/self-update.js`、`engine/boot-policy.js`。
+- **失败路径才停止引擎，且先优雅后强制**（Windows 先 `taskkill /T` 再 `/T /F`，其它平台先 SIGTERM 再 SIGKILL）。引擎自更新重启出的新进程（同端口、同 key、新 pid）会被自动接管（adopt），不再报 `exited during startup`，也不会被启动清理误杀。
+- **引擎 stdout/stderr 落盘**到 `<dataDir>/logs/engine-*.log`（轮转保留 8 个、单文件上限 4MB）；错误信息与状态接口附带 `logPath`、`errorCode`、`phase`、`update` 进度。
+- **结构化错误码 + 退避重试**：`BOOT_TIMEOUT`、`UPDATE_STALLED`、`BOOT_HARD_CAP`、`ENGINE_EXITED`、`BINARY_UNVERIFIED` 等；`host/autostart.js` 按可重试码指数退避（1/2/4/8/15/30 秒，总预算 10 分钟），`did not become ready in time` 也纳入可重试兜底，不再一次超时就 `non-transient reason; not retrying`。
+- **哈希校验竞态**：二进制刚被自更新替换、`last-version` / `gateway.json` 尚未报告新版本时，`verifyInstalledBinaryWithGrace` 进入 60 秒宽限轮询；新版本出现后仍只按官方 `SHA256SUMS` 核对通过才改写 sidecar，绝不运行未校验的二进制；提示文案不再一上来就要求“卸载重装”。
+- **客户端实时进度**：工作台在启动/自更新期间显示进度卡片（百分比、已下载/总量、速度、预计剩余、当前步骤、最近进展秒数、停滞警告、重试倒计时）；侧边栏状态点新增“引擎自更新中”。`/api/dsh-magpie/gui` 内层 30 秒 deadline 移除，避免比监督窗口更早判失败。
+- **测试**：新增 `test/`（`npm test`，`node:test`，零依赖）：自更新信号解析、校验宽限、自动重试策略，以及用 fake engine 复现的慢下载 / 停滞 / 自重启接管 / 早退集成用例（24 项）。
+
 ## v1.0.5 — 2026-12-27
 
 ### 适配 DSH 0.4

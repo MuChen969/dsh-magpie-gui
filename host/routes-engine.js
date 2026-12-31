@@ -14,11 +14,16 @@ export function registerEngineRoutes(rt) {
       sendJson(res, 200, {
         ok: true,
         state: s.state,
+        phase: s.phase,
+        update: s.update,
+        logPath: s.logPath,
+        errorCode: s.errorCode,
         available: s.available,
         version: s.version,
         error: s.error,
         gatewayUrl: s.gatewayUrl,
         install: s.install,
+        retry: rt.startRetry || null,
       })
     },
   })
@@ -36,7 +41,7 @@ export function registerEngineRoutes(rt) {
           const s = await engine.start()
           if (s.state !== 'ready') return sendJson(res, 503, engineReadyPayload(s))
         } catch (error) {
-          return sendJson(res, 503, { ok: false, code: 'startFailed', error: String(error?.message ?? error) })
+          return sendJson(res, 503, { ok: false, code: 'startFailed', error: String(error?.message ?? error), errorCode: error?.code ?? null, phase: engine.status().phase, update: engine.status().update, logPath: engine.status().logPath })
         }
       }
       sendJson(res, 200, { ok: true, url: `${UI_MOUNT}/` })
@@ -54,10 +59,12 @@ export function registerEngineRoutes(rt) {
       const url = new URL(req.url || '/', 'http://localhost')
       const upstreamPath = url.pathname.slice(UI_MOUNT.length) || '/'
       try {
-        const deadline = Date.now() + 30000
+        // engine.start() resolves only once the engine is ready or has
+        // failed; it already enforces the supervised timeouts (base idle,
+        // update idle, hard cap), so do not cut it short with a second,
+        // shorter deadline here - the UI polls /status for progress.
         while (engine.status().state !== 'ready') {
           if (rt.epochChanged(epoch)) throw new Error('engine changed during GUI request; retry')
-          if (Date.now() > deadline) throw new Error('engine did not become ready in time')
           const s = await engine.start()
           if (s.state === 'ready') break
           await new Promise((resolve) => setTimeout(resolve, 150))

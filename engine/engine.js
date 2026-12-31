@@ -28,6 +28,10 @@ export function createMagpieEngine(options = {}) {
             return await boot(s, lock.releaseDataDirLock)
           } catch (error) {
             await lock.releaseDataDirLock()
+            s.engineState = 'error'
+            s.error = String(error?.message ?? error)
+            s.errorCode = error?.code ?? null
+            s.phase = null
             throw error
           }
         } finally {
@@ -53,6 +57,9 @@ export function createMagpieEngine(options = {}) {
         }
         s.engineState = 'stopped'
         s.error = null
+        s.errorCode = null
+        s.phase = null
+        s.update = null
         s.gatewayURL = ''
         s.webBase = ''
         s.webKey = ''
@@ -73,7 +80,8 @@ export function createMagpieEngine(options = {}) {
     try { await stop() } catch (error) {
       s.logger?.warn?.(`[magpie-engine] stop while closing failed: ${String(error?.message ?? error)}`)
     } finally {
-      if (!s.child || s.child.exitCode !== null || s.child.signalCode !== null || !processAlive(s.child.pid)) {
+      const pid = s.child?.pid ?? s.childPid
+      if (!pid || !processAlive(pid)) {
         process.removeListener('exit', lock.onProcessExit)
       }
     }

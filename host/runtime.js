@@ -46,6 +46,7 @@ export function createHostRuntime(ctx) {
     disposed: false,
     operationEpoch: 0,
     autoStartCancelled: false,
+    startRetry: null,
     bumpEpoch() {
       rt.operationEpoch++
       return rt.operationEpoch
