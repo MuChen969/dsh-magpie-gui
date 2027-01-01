@@ -5,18 +5,37 @@ import path from 'node:path'
 import { chooseGatewayPort } from './gateway-port-selection.js'
 import { reapStaleEngines } from './process-management.js'
 import { assertOpen } from './engine-status.js'
-import { waitForEngineReady } from './engine-readiness.js'
-import { engineError, freePort, processAlive } from './shared-utilities.js'
+import { handleReadyExit, waitForEngineReady } from './engine-readiness.js'
+import { openEngineLog } from './engine-log.js'
+import { engineError, freePort, processAlive, sleep } from './shared-utilities.js'
 import { verifyInstalledBinary, managedBinaryInfo } from './binary-version-verification.js'
 
 export async function stopChild(s) {
   const target = s.child
-  if (!target) return
-  const pid = target.pid
-  const hasExited = () => target.exitCode !== null || target.signalCode !== null
-  if (process.platform === 'win32' && pid) {
-    const alreadyGone = hasExited() || !processAlive(pid)
-    if (!alreadyGone) {
+  const pid = target?.pid ?? s.childPid
+  if (!pid) {
+    s.child = null
+    s.childPid = null
+    s.adopted = false
+    return
+  }
+  const isTarget = Boolean(target && target.pid === pid)
+  const hasExited = () => isTarget
+    ? (target.exitCode !== null || target.signalCode !== null)
+    : !processAlive(pid)
+  const gone = () => hasExited() || !processAlive(pid)
+  const waitGone = async (ms) => {
+    const deadline = Date.now() + ms
+    while (!gone() && Date.now() < deadline) await sleep(100)
+  }
+  const signal = (sig) => {
+    try {
+      if (isTarget) target.kill(sig)
+      else process.kill(pid, sig)
+    } catch { }
+  }
+  if (process.platform === 'win32') {
+    if (!gone()) {
       try {
         const systemRoot = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows'
         const taskkill = path.join(systemRoot, 'System32', 'taskkill.exe')
@@ -25,31 +44,20 @@ export async function stopChild(s) {
             { timeout: 5000, windowsHide: true }, () => resolve())
         })
       } catch { }
-      if (!hasExited() && processAlive(pid)) {
-        try { target.kill() } catch { }
-      }
+      if (!gone()) signal()
     }
-    const deadline = Date.now() + 6000
-    while (!hasExited() && processAlive(pid) && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 150))
-    }
-    if (!hasExited() && processAlive(pid)) {
-      throw engineError(`engine process ${pid} is still running after termination`)
-    }
-    s.child = null
-    return
+  } else {
+    signal('SIGTERM')
+    await waitGone(5000)
+    if (!gone()) signal('SIGKILL')
   }
-  try { target.kill() } catch { }
-  await new Promise((resolve) => {
-    if (hasExited()) { resolve(); return }
-    const forceTimer = setTimeout(() => { try { target.kill('SIGKILL') } catch { } }, 5000)
-    const giveUpTimer = setTimeout(() => { clearTimeout(forceTimer); resolve() }, 8000)
-    target.once('exit', () => { clearTimeout(forceTimer); clearTimeout(giveUpTimer); resolve() })
-  })
-  if (!hasExited()) {
+  await waitGone(6000)
+  if (!gone()) {
     throw engineError(`engine process ${pid} is still running after termination`)
   }
   s.child = null
+  s.childPid = null
+  s.adopted = false
 }
 
 export async function boot(s, releaseDataDirLock) {
@@ -58,11 +66,14 @@ export async function boot(s, releaseDataDirLock) {
   if (!managed.exists) {
     throw engineError('Magpie binary is not installed. Use the install button on the plugin page first.')
   }
-  const verified = await verifyInstalledBinary(managed.file, s.home, s.logger)
+  const verified = await verifyInstalledBinary(managed.file, s.home, s.logger, {
+    shouldStop: () => Boolean(s.closed || s.closing),
+  })
+  if (s.closed || s.closing) throw engineError('engine is closed')
   if (!verified.ok) {
     throw engineError(
       `installed binary failed verification (${verified.reason}). `
-      + 'On the plugin page, use "Uninstall engine" first, then "Install engine" again.',
+      + 'Retry the start; if it still fails, use "Uninstall engine" on the plugin page and then "Install engine" again.',
     )
   }
   s.binary = managed.file
@@ -119,27 +130,32 @@ export async function boot(s, releaseDataDirLock) {
       cwd: s.home, env: attemptEnv, stdio: ['ignore', 'ignore', 'pipe'], shell: false, windowsHide: true,
     })
     const owned = s.child
+    s.childPid = owned.pid || null
+    s.adopted = false
     const spawnState = { spawnError: null, stderrTail: '' }
+    const log = openEngineLog(s, owned.pid)
+    if (log) s.logPath = log.file
     owned.stderr.setEncoding('utf8')
     owned.stderr.on('data', (chunk) => {
-      spawnState.stderrTail = (spawnState.stderrTail + String(chunk)).slice(-2048)
+      const text = String(chunk)
+      spawnState.stderrTail = (spawnState.stderrTail + text).slice(-2048)
+      log?.write(text)
     })
     owned.stderr.on('error', () => { })
     owned.once('error', (err) => { spawnState.spawnError = err })
     owned.once('exit', () => {
-      if (s.child === owned && s.engineState === 'ready') {
-        s.engineState = 'error'
-        s.error = 'Magpie engine exited'
-        s.gatewayURL = ''
-        s.webBase = ''
-        s.webKey = ''
-        void releaseDataDirLock()
-      }
+      log?.close()
+      if (s.child !== owned || s.engineState !== 'ready') return
+      void handleReadyExit(s, owned.pid, releaseDataDirLock)
     })
 
     const readiness = await waitForEngineReady(s, owned, spawnState)
     if (readiness.status) return readiness.status
     lastError = readiness.error
+    if (lastError && s.logPath) {
+      const message = String(lastError.message ?? lastError).replace(/^\[magpie-engine\]\s*/, '')
+      lastError = engineError(`${message} (log: ${s.logPath})`)
+    }
     s.gatewayURL = ''
     s.webBase = ''
     s.webKey = ''

@@ -39,7 +39,9 @@ export function createProxy(s, { restart } = {}) {
         const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
         size += buf.length
         if (size > MAX_PROXY_BODY_BYTES) {
-          throw engineError(`request body too large (limit ${MAX_PROXY_BODY_BYTES} bytes)`)
+          const error = engineError(`request body too large (limit ${MAX_PROXY_BODY_BYTES} bytes)`)
+          error.statusCode = 413
+          throw error
         }
         chunks.push(buf)
       }
@@ -101,6 +103,8 @@ export function createProxy(s, { restart } = {}) {
     res.statusCode = upstream.status
     if (upstream.body) {
       const reader = upstream.body.getReader()
+      const cancelOnClose = () => { void reader.cancel().catch(() => { }) }
+      res.once('close', cancelOnClose)
       try {
         while (true) {
           const { done, value } = await reader.read()
@@ -108,14 +112,21 @@ export function createProxy(s, { restart } = {}) {
           if (res.destroyed) { await reader.cancel(); return }
           if (!res.write(value)) {
             await new Promise((resolve) => {
-              res.once('drain', resolve)
-              res.once('close', resolve)
+              const settle = () => {
+                res.off('drain', settle)
+                res.off('close', settle)
+                resolve()
+              }
+              res.once('drain', settle)
+              res.once('close', settle)
             })
           }
         }
         res.end()
       } catch (error) {
         res.destroy(error)
+      } finally {
+        res.off('close', cancelOnClose)
       }
     } else { res.end() }
   }

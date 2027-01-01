@@ -4,7 +4,7 @@ import { promises as fsp } from 'node:fs'
 import path from 'node:path'
 import {
   GITHUB_REDIRECT_HOSTS, MAX_DOWNLOAD_BYTES, MAX_DOWNLOAD_REDIRECTS,
-  RELEASES_API,
+  RELEASES_API, SUMS_HEADERS,
 } from './engine-constants.js'
 import { applyMirror, assertMirrorHostPublic } from './mirror-validation.js'
 import { assetName, engineError, httpsGet, pinnedLookup, sha256File } from './shared-utilities.js'

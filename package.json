@@ -1,8 +1,8 @@
 {
   "name": "dsh-magpie-gui",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "type": "module",
-  "description": "Embed the official Magpie Web GUI in DeepSeek Harness with official SHA256SUMS-verified engine install, GitHub mirror config, official plugin settings, duplicate detection, browser sign-in compatibility, a native Windows folder picker and clean uninstall.",
+  "description": "Embed the official Magpie Web GUI in DeepSeek Harness with official SHA256SUMS-verified engine install, self-update-aware engine startup with logs, GitHub mirror config, official plugin settings, duplicate detection, browser sign-in compatibility, a native Windows folder picker and clean uninstall.",
   "author": {
     "name": "MuChen969",
     "url": "https://github.com/MuChen969"

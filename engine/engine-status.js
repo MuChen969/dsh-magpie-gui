@@ -11,6 +11,7 @@ export function engineStatus(s) {
     version: readBinaryVersion(file),
     gatewayUrl: s.gatewayURL,
     error: s.error,
+    logPath: s.logPath || null,
     install: { ...s.installState },
   }
 }

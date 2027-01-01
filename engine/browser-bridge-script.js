@@ -35,6 +35,27 @@ const rewrite = value => {
   return value;
 };
 const origFetch = window.fetch;
+// Reload only once the engine is back instead of a fixed delay that can race a slow restart.
+const reloadWhenEngineReady = () => {
+  const startedAt = Date.now();
+  let sawNotReady = false;
+  const poll = () => {
+    origFetch.call(window, location.origin + '/api/dsh-magpie/status', { headers: { accept: 'application/json' }, cache: 'no-store' })
+      .then(response => response.json())
+      .then(data => {
+        const state = data && data.state;
+        if (state && state !== 'ready') sawNotReady = true;
+        const elapsed = Date.now() - startedAt;
+        // The engine reports stopped/starting for the whole restart; a ready after 1.5s
+        // means the restart finished even if no poll caught the non-ready window.
+        const reload = (state === 'ready' && (sawNotReady || elapsed >= 1500)) || state === 'error' || elapsed >= 60000;
+        if (reload) { try { location.reload(); } catch { } return; }
+        setTimeout(poll, 500);
+      })
+      .catch(() => setTimeout(poll, 500));
+  };
+  setTimeout(poll, 500);
+};
 window.fetch = function(input, init) {
   let target = '';
   try {
@@ -48,7 +69,7 @@ window.fetch = function(input, init) {
     if (target.indexOf('/api/datafolder/move') >= 0 || target.indexOf('/api/datafolder/home') >= 0) {
       result.then(response => {
         if (response && response.ok && response.headers.get('x-dsh-magpie-restart') === '1') {
-          setTimeout(() => { try { location.reload() } catch { } }, 1800);
+          reloadWhenEngineReady();
         }
       }).catch(() => { });
     }

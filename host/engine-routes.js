@@ -17,6 +17,7 @@ export function registerEngineRoutes(rt) {
         available: s.available,
         version: s.version,
         error: s.error,
+        logPath: s.logPath || null,
         gatewayUrl: s.gatewayUrl,
         install: s.install,
       })
@@ -69,6 +70,12 @@ export function registerEngineRoutes(rt) {
           } catch (error) {
             rt.diag(`proxy attempt ${attempt} failed: ${String(error?.message ?? error)} | method=${req.method} path=${upstreamPath}`)
             if (res.headersSent) throw error
+            if (error?.statusCode === 413) {
+              sendJson(res, 413, { ok: false, error: String(error?.message ?? error) })
+              return
+            }
+            // A request body is already consumed by the first attempt; replaying it would send an empty body.
+            if (req.method !== 'GET' && req.method !== 'HEAD') throw error
             if (attempt === 2) throw error
             if (rt.epochChanged(epoch)) throw new Error('engine changed during GUI request; retry')
             await engine.start()

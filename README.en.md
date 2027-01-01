@@ -30,6 +30,7 @@
 | **🔁 GitHub mirror acceleration** | Set a mirror URL prefix to speed up binary downloads; it persists after saving. Invalid addresses are rejected with a message instead of being silently cleared. For security, release metadata and checksums always come from official GitHub — a mirror cannot influence verification. |
 | **🧩 Isolated built-in instance** | The engine runs in a DSH-managed private directory `~/.dsh/Magpie-Engine`. It reuses its previous gateway port when possible so the DSH connection keeps working, never calls or interferes with any external Magpie installation, clears stale engines left by the same data directory before starting, and prevents multiple DSH processes from running engines on that directory at the same time. |
 | **⚡ Auto-start with DSH** | When installed, the engine starts automatically on every DSH launch; when absent, startup is skipped (no silent download). Manual start/stop and on-demand start when opening the workbench are also supported. |
+| **⏳ Self-update-aware startup and logs** | About 5 seconds after starting, the engine checks for updates; an urgent release is downloaded as a full package and the engine restarts itself. The startup supervisor reads the engine's update signals, so a progressing download/install is never killed by the fixed timeout (120s without progress counts as stalled; one start is capped at 15 minutes); a new engine process from a self-restart is adopted; automatic start retries timeouts and stalls with backoff; after the binary is replaced by a self-update, verification waits up to 60 seconds and still accepts only a binary matching the official `SHA256SUMS`. Engine stderr is written to `~/.dsh/Magpie-Engine/logs/engine-*.log` (last 8 kept), and failures plus status endpoints carry the log path. |
 | **🔍 Duplicate detection** | Detects only other Magpie plugins inside DSH and warns you, avoiding duplicated resource usage. |
 | **🔗 Models managed by the official integration** | The plugin **does not sync models or write any provider**. The model list is fully managed by Magpie's official "Connect to DeepSeek Harness" feature, avoiding conflicts with the desktop Magpie model setup. |
 | **🧹 Uninstall follows the official lifecycle** | When you remove the plugin from the DSH panel, it listens for the official uninstall event, then stops the child process and cleans the engine binary, private data and mirror config. Updates, disabling, HMR reloads and DSH shutdown never trigger cleanup. After a disable the plugin keeps a dormant watcher for the lifetime of the current DSH process, so "disable, then remove" cleans up within the same session; if DSH was restarted after disabling, re-enable the plugin once before removing it, or delete the leftover paths manually. |
@@ -60,7 +61,7 @@ dsh plugin --profile web add dsh-magpie-gui
 To pin the version:
 
 ```sh
-  dsh plugin --profile web add dsh-magpie-gui@1.0.6
+  dsh plugin --profile web add dsh-magpie-gui@1.0.7
 ```
 
 To update:
@@ -97,7 +98,7 @@ Installing the plugin and installing the engine are two separate steps; installi
 
 | Symptom | Fix |
 |---|---|
-| `dsh-magpie-gui` is not found in the plugin panel | Enter the full package name; or use the exact version `dsh-magpie-gui@1.0.6` / the Git URL. |
+| `dsh-magpie-gui` is not found in the plugin panel | Enter the full package name; or use the exact version `dsh-magpie-gui@1.0.7` / the Git URL. |
 | No Magpie GUI entry in the sidebar after installation | Make sure the plugin is enabled; fully quit and reopen DSH Desktop, or restart `dsh web` and refresh the page. |
 | The workbench says the engine is not installed | Open official **Plugins → Magpie GUI → Settings → Install engine**; the plugin never downloads the engine automatically. |
 | The engine download is slow or fails | Configure a working GitHub mirror on the official plugin settings page and retry; official GitHub must still be reachable (for checksums). |
@@ -120,7 +121,7 @@ Installing the plugin and installing the engine are two separate steps; installi
 
 The embedded official GUI is a **third-party executable downloaded from GitHub**. Here is how the plugin handles it:
 
-- **Double verification**: the binary is checked against the official `SHA256SUMS` both after download and after writing to disk, rejecting on mismatch; metadata and checksums always come from official GitHub, so a mirror cannot influence the result. If the engine has replaced itself and the binary hash no longer matches the local record, the plugin fetches the official `SHA256SUMS` for the version the engine reports; only a match re-anchors the record and allows startup, otherwise startup is refused with a reinstall hint.
+- **Streaming verification**: the download is hashed while streamed to disk and compared with the official `SHA256SUMS` before the atomic rename, rejecting on mismatch; metadata and checksums always come from official GitHub, so a mirror cannot influence the result. If the engine has replaced itself and the binary hash no longer matches the local record, the plugin takes the newer version reported by `last-version` / `gateway.json` and fetches that version's official `SHA256SUMS`; if the new version has not reported itself yet, it polls for up to 60 seconds. Only a match re-anchors the record and allows startup — an unverified binary is never run — otherwise startup is refused with a reinstall hint.
 - **Minimal environment**: the child process inherits only platform-required environment variables and never receives DSH's API keys or other credentials. To let the official GUI's "Connect to DeepSeek Harness" locate and write DSH config, `DSH_HOME` (the real DSH config directory) is passed in — this means the program can read and write DSH's profile config (including model routes); be aware of this trust boundary.
 - **Download allowlist**: mirror hosts are resolved first and rejected if resolution fails or points to loopback, private, link-local, multicast, reserved or cloud-metadata addresses; the connection is pinned to the validated addresses. Redirects are allowed only to GitHub-owned domains. Engine downloads are capped at 300 MB (streamed to disk while hashing), proxied HTML at 8 MB; other scripts, styles, API responses and streams have no total cap.
 - **Interface protection**: all plugin HTTP interfaces accept only loopback peer addresses and loopback Host; when `Origin` / `Sec-Fetch-Site` are present they must be same-origin, and cross-site requests get 403. Browsers always send these headers on cross-site requests; same-machine requests carrying neither (such as DSH Desktop calls bridged over IPC) are accepted once the loopback peer, loopback Host and DSH's own authentication pass.
@@ -137,11 +138,11 @@ All interfaces accept only loopback addresses (`127.0.0.1` / `localhost`). On to
 
 | Interface | Description |
 |---|---|
-| `GET /api/dsh-magpie/install/status` | Install status, mirror config, duplicate detection |
+| `GET /api/dsh-magpie/install/status` | Install status, mirror config, duplicate detection (includes the engine log path `logPath`) |
 | `GET` / `POST /api/dsh-magpie/install/config` | Read / save GitHub mirror config; `POST` body `{ "mirror": "https://…/" }`, empty restores the official address, invalid input returns 400 `invalidMirror` |
 | `POST /api/dsh-magpie/install` | Trigger manual download (async; poll status for progress); takes no body fields and always uses the saved mirror config |
 | `POST /api/dsh-magpie/uninstall-engine` | Manually uninstall the engine: removes binary and private data, **keeps** mirror config |
-| `GET /api/dsh-magpie/status` | Engine status |
+| `GET /api/dsh-magpie/status` | Engine status (includes the engine log path `logPath`) |
 | `GET /api/dsh-magpie/gui` | Get the GUI mount URL (`/api/dsh-magpie/ui/`), starting on demand if needed |
 | `GET /api/dsh-magpie/ui/*` | Reverse proxy for the official Magpie GUI (pages, scripts, styles and APIs) |
 | `POST /api/dsh-magpie/start` / `stop` / `reset` | Start / stop / reset the engine; `start` and `reset` return `ok: true` only when the engine is actually ready, otherwise 503 `startFailed` |
@@ -154,6 +155,7 @@ All interfaces accept only loopback addresses (`127.0.0.1` / `localhost`). On to
 |---|---|
 | Engine download is slow or fails | Configure a working GitHub mirror prefix; official GitHub must still be reachable (for checksums). |
 | The workbench says the engine is not installed | Open DSH's official **Plugins → Magpie GUI → Settings** page and click **Install engine**. |
+| Engine startup is slow or fails during a self-update | The startup supervisor keeps waiting while a self-update makes progress (120s without progress counts as stalled; one start is capped at 15 minutes). If it still fails, the error and `/api/dsh-magpie/status` carry the log path; inspect `~/.dsh/Magpie-Engine/logs/engine-*.log` (last 8 kept). Automatic start retries timeouts and stalls with backoff, and you can retry manually from the settings page. |
 | Files remain after uninstall | Uninstall cleans the engine, data and mirror config; on Windows a brief file lock is retried. When cleanup cannot be confirmed (data directory still locked, or DSH exits before cleanup finishes) the plugin keeps the data and says so in the log; remove again later or delete `~/.dsh/Magpie-Engine` and `~/.dsh/dsh-magpie-settings.json` manually. |
 | Saving a mirror reports it is invalid | Mirrors must be `https://` prefixes on public domain names; `http://`, IP literals, `localhost`, `.local`/`.internal` and similar are rejected without saving and the previous setting stays in effect. |
 | Another Magpie plugin detected | This plugin uses a fully separate built-in instance (own directory and gateway port), so there is no conflict; decide for yourself whether you need two instances. |
@@ -173,6 +175,8 @@ dsh-magpie-gui/
 ├── host/                  # Host modules (formal full-word names): routes, settings store, HTTP response, auto-start, runtime
 ├── magpie-engine.js       # Engine entry: compatibility exports
 ├── engine/                # Engine modules (formal full-word names): binary download/verification, mirror & IP validation, process & lock, reverse proxy, HTML rewrite, native folder picker
+│   ├── self-update-signals.js # Engine self-update signal sampling (/api/update, *.new, gateway.json)
+│   └── engine-log.js        # Engine stderr log persistence and rotation
 ├── uninstall-watch.js     # Uninstall watcher entry: compatibility exports
 ├── uninstall/             # Uninstall watcher modules: event state machine & instance generation
 ├── client/                # Client directory (package.json exports["./client"] → client/index.js)

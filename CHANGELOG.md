@@ -2,11 +2,33 @@
 
 本项目遵循语义化版本；每条记录对应 GitHub Releases 中的同名标签。
 
+## v1.0.7 — 2027-01-01
+
+### 引擎自更新启动监督与日志
+
+- **启动不再按固定 20 秒误杀自更新中的引擎**：启动监督（`engine/engine-readiness.js` + 新增 `engine/self-update-signals.js`）读取引擎 `GET /api/update` 的 `state/step/done/total`、更新目录下 `*.new` 下载产物与 `config/magpie/gateway.json`；检测到更新信号时，只有出现可量化进展（`done`/`step`/`state`、`.new` 大小、pid/version 变化）才续期，120 秒无进展才判 `Magpie engine update stalled`，单次启动硬上限 15 分钟；无更新信号仍保持 20 秒基线。
+- **引擎日志落盘**（新增 `engine/engine-log.js`）：每次 spawn 的 stderr 写入 `<dataDir>/logs/engine-<时间>-<pid>.log`，保留最近 8 个；启动失败的错误信息附带 `(log: <路径>)`，`engineStatus` 与 `/api/dsh-magpie/status`、`/api/dsh-magpie/install/status` 新增 `logPath` 字段。
+- **自动启动重试覆盖超时**：`TRANSIENT_AUTO_START_FAILURE` 加入 `Magpie engine did not become ready in time`、`Magpie engine update stalled`、`Magpie engine exited during startup`，一次超时不再直接 `non-transient reason; not retrying`，8 次退避重试重新生效。
+- **哈希校验宽限**：二进制刚被自更新替换、`last-version` / `gateway.json` 尚未报告新版本时，`verifyInstalledBinary` 进入最多 60 秒的宽限轮询；仍只接受与官方 `SHA256SUMS` 匹配的二进制并仅在匹配时改写 sidecar，未校验的二进制绝不运行；校验失败提示改为“先重试，仍失败再卸载重装”。
+- **接管引擎自重启出的新进程**：子进程退出后通过 `gateway.json` 的 pid/addr/version 与进程列表确认新进程并接管（`childPid` / `adopted`），启动阶段与就绪后都支持；`stopChild`、进程退出同步清理均按 `childPid` 跟踪接管后的进程。
+
+### 其他修复
+
+- 全新安装/重装引擎路径修复：`engine/binary-download.js` 补 `SUMS_HEADERS` import，`engine/mirror-validation.js` 本地 import `isPrivateAddress` / `isLoopbackAddress`（此前会分别在下载与镜像 DNS 校验处抛 `ReferenceError`）。
+- 反向代理：背压等待同时移除 `drain` / `close` 监听，长连接流式响应不再累积监听器；客户端断开时取消上游 reader；请求体超限返回 413 且不重试；非 GET/HEAD 请求失败不再重试，避免重放空请求体。
+- `pinnedLookup` 尊重 `options.family`，混合 IPv4/IPv6 解析不再触发地址族错误。
+- 数据目录迁移/移回后改为轮询引擎状态、就绪后再刷新内嵌页面，替代固定 1800ms 刷新。
+- `stop()` 在停止阶段即把引擎状态置为 `stopped`，状态接口与代理判断不再在杀进程期间误报 `ready`。
+
+### 文档与信息
+
+- 同步更新中英文 README、`docs/DETAIL.md`、`locale/*.json` 的 `meta.description` 与 `package.json` 描述；修正 v1.0.6 更新记录中的文件名笔误（`client/client.bundle-settings-page.js`）与英文 README 中“落盘后再次校验”的旧表述。
+
 ## v1.0.6 — 2027-01-01
 
 ### 插件设置迁移至 DSH 官方设置区域
 
-- 将原先自绘的 `magpie-settings` 主面板迁移到 DSH 官方插件详情页的「设置」标签：新增 `client/client.bundle-settings.js`，向 `plugins.bundle.config` 槽位注册 `key: 'dsh-magpie-gui'` 的配置视图；引擎状态、GitHub 镜像、安装/启停/卸载引擎与卸载确认全部保留，移除了自定义面板与 `main` 中的 `magpie-settings` 注册。
+- 将原先自绘的 `magpie-settings` 主面板迁移到 DSH 官方插件详情页的「设置」标签：新增 `client/client.bundle-settings-page.js`，向 `plugins.bundle.config` 槽位注册 `key: 'dsh-magpie-gui'` 的配置视图；引擎状态、GitHub 镜像、安装/启停/卸载引擎与卸载确认全部保留，移除了自定义面板与 `main` 中的 `magpie-settings` 注册。
 - 删除 Magpie GUI 工作台顶部的「插件设置」工具栏及其相关代码（齿轮图标、工具栏样式、设置跳转逻辑、引导按钮与文案），设置统一从 DSH 官方「插件 → Magpie GUI → 设置」进入。
 - 同步更新中英文 README 与 `docs/DETAIL.md` 中的设置入口说明。
 

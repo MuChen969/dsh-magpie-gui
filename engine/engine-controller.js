@@ -45,13 +45,13 @@ export function createMagpieEngine(options = {}) {
         if (s.starting) {
           try { await s.starting } catch { }
         }
+        s.engineState = 'stopped'
         let stopError = null
         try {
           await stopChild(s)
         } catch (error) {
           stopError = error
         }
-        s.engineState = 'stopped'
         s.error = null
         s.gatewayURL = ''
         s.webBase = ''

@@ -30,6 +30,7 @@
 | **🔁 GitHub 镜像加速** | 可填写镜像地址前缀加速二进制下载，保存后长期生效；非法地址会被拒绝并提示，不会静默清空。出于安全，发布元数据与校验和始终走官方 GitHub，镜像无法影响校验结果。 |
 | **🧩 独立内置实例** | 引擎运行在 DSH 管理的私有目录 `~/.dsh/Magpie-Engine`，优先复用上次的网关端口以保持 DSH 接入配置有效，不调用、不干扰本机外部安装的 Magpie。启动前会清理同一数据目录遗留的旧引擎，并在启动引擎时阻止多个 DSH 进程在同一目录同时运行引擎。 |
 | **⚡ 随 DSH 自动启动** | 引擎已安装时，每次 DSH 启动自动拉起；未安装时跳过（不会偷偷下载）。也可手动启停，或打开工作台时按需启动。 |
+| **⏳ 自更新感知启动与日志** | 引擎启动约 5 秒后会自动检查更新，遇到紧急版本会整包下载并自行重启。启动监督读取更新信号，下载/安装有进展时不会因固定超时杀掉引擎（120 秒无进展判停滞、单次启动上限 15 分钟）；引擎自重启出的新进程会被自动接管；自动启动会把超时/停滞纳入退避重试；二进制被自更新替换后的校验有 60 秒宽限期，仍只接受与官方 `SHA256SUMS` 一致的二进制。引擎 stderr 写入 `~/.dsh/Magpie-Engine/logs/engine-*.log`（保留最近 8 个），失败错误与状态接口附带日志路径。 |
 | **🔍 重复安装检测** | 仅检测 DSH 内的其他 Magpie 插件并给出提示，避免重复占用资源。 |
 | **🔗 模型由官方接入管理** | 插件**不自行同步模型、不写入任何 provider**。模型列表完全由 Magpie 官方的「接入 DeepSeek Harness」功能管理，避免与桌面版 Magpie 的模型设置冲突。 |
 | **🧹 卸载遵循官方生命周期** | 从 DSH 插件面板卸载时，插件监听官方卸载事件，在真实卸载完成后停止子进程并清理引擎二进制、私有数据与镜像配置；更新、禁用、HMR 重载与 DSH 关闭均不触发清理。插件被禁用后会在当前 DSH 进程内保留一个休眠监听，因此同一会话内「先禁用再移除」同样会完成清理；若禁用后重启过 DSH，需先重新启用一次再移除，或手动删除残留目录。 |
@@ -60,7 +61,7 @@ dsh plugin --profile web add dsh-magpie-gui
 如需固定版本：
 
 ```sh
-  dsh plugin --profile web add dsh-magpie-gui@1.0.6
+  dsh plugin --profile web add dsh-magpie-gui@1.0.7
 ```
 
 更新插件：
@@ -97,7 +98,7 @@ dsh plugin --profile web update dsh-magpie-gui@latest
 
 | 现象 | 处理 |
 |---|---|
-| 插件面板搜索不到 `dsh-magpie-gui` | 直接输入完整包名；或改用精确版本 `dsh-magpie-gui@1.0.6` / Git 地址。 |
+| 插件面板搜索不到 `dsh-magpie-gui` | 直接输入完整包名；或改用精确版本 `dsh-magpie-gui@1.0.7` / Git 地址。 |
 | 安装后侧边栏没有 Magpie GUI | 确认插件已启用；Desktop 完全退出并重新打开，Web 重启 `dsh web` 并刷新页面。 |
 | 工作台提示引擎未安装 | 打开官方 **插件 → Magpie GUI → 设置 → 安装引擎**；插件本身不会自动下载引擎。 |
 | 引擎下载很慢或失败 | 在官方插件设置页配置可用的 GitHub 镜像后重试；官方 GitHub 仍需可达（用于校验和）。 |
@@ -120,7 +121,7 @@ dsh plugin --profile web update dsh-magpie-gui@latest
 
 内嵌的官方 GUI 是一个**从 GitHub 下载的第三方可执行程序**。本插件对它的处理方式：
 
-- **官方校验**：二进制下载流边下边计算 SHA-256，与官方 `SHA256SUMS` 比对通过后原子落盘，失败即拒绝；元数据与校验和始终取自官方 GitHub，镜像无法影响结果。引擎自更新后若二进制哈希与本地记录不符，插件会用引擎自报的版本号去官方 GitHub 取该版本的 `SHA256SUMS` 核对，只有一致才更新本地记录并继续启动，否则拒绝启动并提示重装。
+- **官方校验**：二进制下载流边下边计算 SHA-256，与官方 `SHA256SUMS` 比对通过后原子落盘，失败即拒绝；元数据与校验和始终取自官方 GitHub，镜像无法影响结果。引擎自更新后若二进制哈希与本地记录不符，插件会取 `last-version` 与 `gateway.json` 中较新的版本号去官方 GitHub 取该版本的 `SHA256SUMS` 核对；若新版本尚未自报，则进入最多 60 秒的宽限轮询。只有与官方 `SHA256SUMS` 一致才更新本地记录并继续启动，未校验的二进制绝不运行，否则拒绝启动并提示重装。
 - **最小环境变量**：子进程只继承平台必需环境变量，不传递 DSH 的 API 密钥等凭据。为让官方 GUI 的「接入 DeepSeek Harness」能写入配置，会传入 `DSH_HOME`（指向真实 DSH 配置目录）——这意味着该程序能读写 DSH 的 profile 配置（含模型路由），请知悉这一信任边界。
 - **下载白名单**：镜像域名先解析，若解析失败或指向回环、私网、链路本地、组播、保留或云元数据地址则拒绝，并把连接固定到通过校验的地址；重定向只允许跳转到 GitHub 自有域名。引擎二进制下载上限 300 MB（边下边写盘并计算哈希），代理返回的 HTML 上限 8 MB；其余脚本、样式、接口与流式响应不设总量上限。
 - **接口防护**：所有插件 HTTP 接口仅接受回环来源地址与回环 Host；带 `Origin` / `Sec-Fetch-Site` 时必须同源，跨站请求一律 403。浏览器跨站请求必带这些头；两者皆无的同机请求（如 DSH 桌面端经 IPC 转发的调用）在回环来源、回环 Host 与 DSH 自身鉴权通过后放行。
@@ -137,11 +138,11 @@ dsh plugin --profile web update dsh-magpie-gui@latest
 
 | 接口 | 说明 |
 |---|---|
-| `GET /api/dsh-magpie/install/status` | 安装状态、镜像配置、重复安装检测 |
+| `GET /api/dsh-magpie/install/status` | 安装状态、镜像配置、重复安装检测（含引擎日志路径 `logPath`） |
 | `GET` / `POST /api/dsh-magpie/install/config` | 读取 / 保存 GitHub 镜像配置；`POST` 请求体 `{ "mirror": "https://…/" }`，留空恢复官方地址，非法输入返回 400 `invalidMirror` |
 | `POST /api/dsh-magpie/install` | 手动触发下载安装（异步，轮询 status 查看进度）；不接受请求体参数，始终使用已保存的镜像配置 |
 | `POST /api/dsh-magpie/uninstall-engine` | 手动卸载引擎：删除二进制与私有数据，**保留**镜像配置 |
-| `GET /api/dsh-magpie/status` | 引擎状态 |
+| `GET /api/dsh-magpie/status` | 引擎状态（含引擎日志路径 `logPath`） |
 | `GET /api/dsh-magpie/gui` | 获取 GUI 挂载地址（`/api/dsh-magpie/ui/`），必要时按需启动 |
 | `GET /api/dsh-magpie/ui/*` | 官方 Magpie GUI 的反向代理（页面、脚本、样式与接口） |
 | `POST /api/dsh-magpie/start` / `stop` / `reset` | 启动 / 停止 / 重置引擎；`start` 与 `reset` 仅在引擎真正就绪时返回 `ok: true`，否则返回 503 `startFailed` |
@@ -154,6 +155,7 @@ dsh plugin --profile web update dsh-magpie-gui@latest
 |---|---|
 | 下载引擎很慢或失败 | 配置可用的 GitHub 镜像前缀再下载；官方 GitHub 仍需可达（用于校验和）。 |
 | 工作台提示引擎未安装 | 打开 DSH 官方「插件 → Magpie GUI → 设置」页，在那里点击「安装引擎」。 |
+| 引擎自更新时启动很慢或失败 | 启动监督会在引擎自更新且持续有进展时继续等待（120 秒无进展判停滞、单次启动上限 15 分钟）；若仍失败，错误信息与 `/api/dsh-magpie/status` 会附带日志路径，可查看 `~/.dsh/Magpie-Engine/logs/engine-*.log`（保留最近 8 个）；自动启动会对超时/停滞做退避重试，也可在设置页手动重试。 |
 | 卸载后仍有文件残留 | 卸载会清理引擎、数据与镜像配置；Windows 上若进程短暂占用目录会重试。若清理未能确认（如数据目录仍被占用、或 DSH 在清理完成前退出），插件会保留数据并在日志中说明，稍等后可再次移除或手动删除 `~/.dsh/Magpie-Engine`、`~/.dsh/dsh-magpie-settings.json`。 |
 | 保存镜像后提示无效 | 镜像只接受 `https://` 公网域名前缀；`http://`、IP 字面量、`localhost`、`.local`/`.internal` 等会被拒绝且不会保存，原配置保持不变。 |
 | 检测到其他 Magpie 插件 | 本插件使用完全独立的内置实例（独立目录与网关端口），不会冲突；请自行评估是否需要两份实例。 |
@@ -173,6 +175,8 @@ dsh-magpie-gui/
 ├── host/                  # Host 模块（正式全称命名）：引擎/安装路由、设置存储、HTTP 响应、自动启动、运行时
 ├── magpie-engine.js       # 引擎入口：兼容导出
 ├── engine/                # 引擎模块（正式全称命名）：二进制下载与版本校验、镜像与 IP 校验、进程与锁、反向代理、HTML 重写、原生文件夹选择
+│   ├── self-update-signals.js # 引擎自更新信号采集（/api/update、*.new、gateway.json）
+│   └── engine-log.js        # 引擎 stderr 日志落盘与轮转
 ├── uninstall-watch.js     # 卸载监听入口：兼容导出
 ├── uninstall/             # 卸载监听模块：事件状态机与实例代际
 ├── client/                # Client 端独立目录（package.json exports["./client"] → client/index.js）

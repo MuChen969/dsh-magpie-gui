@@ -24,6 +24,7 @@ export function registerInstallRoutes(rt) {
         gatewayUrl: s.gatewayUrl,
         available: s.available,
         error: s.error,
+        logPath: s.logPath || null,
         install: s.install,
         settings: { mirror: settings.get().mirror },
         detection,

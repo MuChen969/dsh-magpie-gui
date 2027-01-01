@@ -71,10 +71,18 @@ export function sha256File(file) {
 export function pinnedLookup(addresses) {
   return (hostname, options, callback) => {
     if (typeof options === 'function') { callback = options; options = {} }
+    const family = Number(options?.family) || 0
+    const matching = family === 4 || family === 6 ? addresses.filter((entry) => entry.family === family) : addresses
+    if (matching.length === 0) {
+      const error = new Error(`no pinned address for ${hostname} with family ${family}`)
+      error.code = 'ENOTFOUND'
+      callback(error)
+      return
+    }
     if (options && options.all) {
-      callback(null, addresses.map((entry) => ({ address: entry.address, family: entry.family })))
+      callback(null, matching.map((entry) => ({ address: entry.address, family: entry.family })))
     } else {
-      callback(null, addresses[0].address, addresses[0].family)
+      callback(null, matching[0].address, matching[0].family)
     }
   }
 }

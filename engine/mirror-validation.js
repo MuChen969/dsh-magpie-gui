@@ -1,4 +1,5 @@
 import { MAX_MIRROR_LENGTH } from './engine-constants.js'
+import { isPrivateAddress, isLoopbackAddress } from './ip-address-validation.js'
 
 export function validateMirror(input) {
   if (input == null) return { ok: true, value: '' }
@@ -82,4 +83,4 @@ export async function assertMirrorHostPublic(mirrorUrl) {
   return { ok: true, addresses: addresses.map((entry) => ({ address: entry.address, family: entry.family })) }
 }
 
-export { isPrivateAddress, isLoopbackAddress } from './ip-address-validation.js'
+export { isPrivateAddress, isLoopbackAddress }

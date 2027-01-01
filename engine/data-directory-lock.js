@@ -8,9 +8,10 @@ import { hostToolEnv } from '././host-environment.js'
 export function createLockManager(s) {
   function terminateOwnedChildSync() {
     const child = s.child
-    if (!child || child.exitCode !== null || child.signalCode !== null) return
-    const pid = child.pid
-    if (!Number.isInteger(pid) || !processAlive(pid)) return
+    const pid = (child && Number.isInteger(child.pid) && child.exitCode === null && child.signalCode === null)
+      ? child.pid
+      : s.childPid
+    if (!Number.isInteger(pid) || pid <= 0 || !processAlive(pid)) return
     if (process.platform === 'win32') {
       try {
         const systemRoot = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows'
