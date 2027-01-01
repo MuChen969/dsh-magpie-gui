@@ -2,6 +2,40 @@
 
 本项目遵循语义化版本；每条记录对应 GitHub Releases 中的同名标签。
 
+## v1.0.6 — 2027-01-01
+
+### 插件设置迁移至 DSH 官方设置区域
+
+- 将原先自绘的 `magpie-settings` 主面板迁移到 DSH 官方插件详情页的「设置」标签：新增 `client/client.bundle-settings.js`，向 `plugins.bundle.config` 槽位注册 `key: 'dsh-magpie-gui'` 的配置视图；引擎状态、GitHub 镜像、安装/启停/卸载引擎与卸载确认全部保留，移除了自定义面板与 `main` 中的 `magpie-settings` 注册。
+- 删除 Magpie GUI 工作台顶部的「插件设置」工具栏及其相关代码（齿轮图标、工具栏样式、设置跳转逻辑、引导按钮与文案），设置统一从 DSH 官方「插件 → Magpie GUI → 设置」进入。
+- 同步更新中英文 README 与 `docs/DETAIL.md` 中的设置入口说明。
+
+### 模块命名与体积治理
+
+- 全部模块统一改为规范正式的英文全称 kebab-case 命名（例如 `host-environment.js`、`html-path-rewriter.js`、`native-folder-picker.js`、`gateway-port-selection.js`、`client.settings-controller.js`），并同步更新所有导入、兼容导出与文档目录树。
+- 继续拆分此前仍偏大的单文件：`engine/` 拆出官方发布元数据、引擎就绪探测、IP 地址校验、宿主文件夹打开与原生选择脚本、网关端口选择、反向代理的文件夹回退与数据目录处理模块；`client/` 将设置卡片拆为控制器、状态展示、镜像设置、引擎操作与下载进度模块。当前全部 62 个 JS 模块均不超过 180 行。
+
+### 版本限制
+
+- 移除 `engines.dsh` 声明，插件不再受 DSH 版本范围限制，任意 DSH 版本均可尝试加载；中英文 README 的兼容范围说明同步更新。
+
+### 适配 DSH 0.4.1
+
+- 对照 DSH `0.4.1-alpha.1` 官方升级指南逐项核对插件使用的接口：`webServer.register/getOrigin`、`pluginManager.listBundles`、`plugin-manager/operation` 事件、Cordis `effect`/`on`、客户端 `slots`/`locale`/`theme` 服务与 `__ModuleLoader__` 分包契约均无破坏性变更；未使用 `fs.writeText/writeBytes`、`ctx.agents`、`agentPresets.recompose` 或二进制 Remote 结果等受影响接口。
+- 精简客户端 `inject`，移除未使用的 `layout` 服务依赖；主题与语言读取改用已注入的 `ctx.theme` / `ctx.locale`，降低对旧服务查找方式的耦合。
+- 在 DSH `0.4.1-alpha.1` 实机验证：侧边栏 Magpie GUI 入口、内置引擎启动与官方「插件 → Magpie GUI → 设置」页面均正常；中英文 README 标注已验证版本。
+
+### 代码审计与优化
+
+- 按 Karpathy Guidelines 逐模块审计全部 62 个 JS 模块并做外科式修复：修正二进制启动失败诊断丢失（改为共享可变状态对象）、反向代理流转发反压与错误收尾、同源重定向状态码与外部重定向透传、镜像/预发布版本比较、原生文件夹对话框 COM 释放、`fetch(URL)` 重启监听遗漏、安装取消后的引擎恢复竞态，以及卸载监听在重新启用时的事件订阅泄漏与安装目标子串误判。
+- 修复自动启动与手动启停的 epoch 竞态、插件清理与卸载清理的并发顺序、设置保存时忽略清理状态、客户端初始状态请求乱序与重复轮询；移除未使用的依赖、死 CSS/常量与多余哈希校验；补齐本地 Tag 的 `info`/`danger` 配色。
+- `package.json` 的 `exports` 补齐 `./magpie-engine.js` 与 `./uninstall-watch.js`，与已打包文件及文档中的兼容入口声明一致。
+
+### 插件信息完善
+
+- 更新 `locale/zh.json` 与 `locale/en.json` 的 `meta.description`：补全「插件 → Magpie GUI → 设置」入口、手动安装与官方 `SHA256SUMS` 校验、模型由 Magpie 官方接入管理且不写入 provider 等关键信息。
+- 修正 README（中英文）与 `docs/DETAIL.md` 中与 1.0.6 实现不一致的「落盘后再次校验」表述及示例版本号，README 目录树补入 `docs/DETAIL.md`；补充 `package.json` 描述与 `model-management` 关键词。
+
 ## v1.0.5 — 2026-12-27
 
 ### 适配 DSH 0.4

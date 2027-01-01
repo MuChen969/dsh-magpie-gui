@@ -1,18 +1,18 @@
 window.__ModuleLoader__.load({
   id: 'dsh-magpie-gui',
-  deps: ['./client.state.js', './client.constants.js', './client.locale.js', './client.icons.js', './client.styles.js', './client.api.js', './client.appearance.js', './client.status.js', './client.dialog.js', './client.install-card.js', './client.panels.js'],
+  deps: ['./client.shared-state.js', './client.ui-constants.js', './client.localization.js', './client.icon-components.js', './client.style-definitions.js', './client.backend-api.js', './client.appearance-bridge.js', './client.status-indicator.js', './client.uninstall-dialog.js', './client.settings-card.js', './client.bundle-settings-page.js', './client.workbench-panels.js'],
   factory(require) {
-    const state = require('./client.state.js')
-    const constants = require('./client.constants.js')
-    const { zh, en } = require('./client.locale.js')
-    const appearance = require('./client.appearance.js')
-    const status = require('./client.status.js')
-    const panels = require('./client.panels.js')
+    const state = require('./client.shared-state.js')
+    const constants = require('./client.ui-constants.js')
+    const { zh, en } = require('./client.localization.js')
+    const appearance = require('./client.appearance-bridge.js')
+    const status = require('./client.status-indicator.js')
+    const bundleSettings = require('./client.bundle-settings-page.js')
+    const panels = require('./client.workbench-panels.js')
 
     return {
-      inject: ['slots', 'locale', 'theme', 'layout'],
+      inject: ['slots', 'locale', 'theme'],
       apply(ctx) {
-        state.layout = ctx.layout || null
         ctx.effect(() => ctx.locale.register(constants.LOCALE_NS, { zh, en }), 'dsh-magpie: dictionaries')
         state.t = ctx.locale.bind(constants.LOCALE_NS)
 
@@ -46,10 +46,10 @@ window.__ModuleLoader__.load({
             panels.WorkbenchPanel,
           ),
         )
-        ctx.slots.inject('main', () =>
+        ctx.slots.inject('plugins.bundle.config', () =>
           ctx.slots.register(
-            { name: 'main', key: constants.SETTINGS_PANEL_ID },
-            panels.SettingsPanel,
+            { name: 'plugins.bundle.config', key: constants.BUNDLE_PACKAGE },
+            bundleSettings.BundleConfigView,
           ),
         )
       },

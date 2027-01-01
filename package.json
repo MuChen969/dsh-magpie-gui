@@ -1,14 +1,14 @@
 {
   "name": "dsh-magpie-gui",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "type": "module",
-  "description": "Embed the official Magpie Web GUI in DeepSeek Harness with SHA256-verified engine install, GitHub mirror config, duplicate detection, browser sign-in compatibility, a native Windows folder picker and clean uninstall.",
+  "description": "Embed the official Magpie Web GUI in DeepSeek Harness with official SHA256SUMS-verified engine install, GitHub mirror config, official plugin settings, duplicate detection, browser sign-in compatibility, a native Windows folder picker and clean uninstall.",
   "author": {
     "name": "MuChen969",
     "url": "https://github.com/MuChen969"
   },
   "license": "MIT",
-  "keywords": ["deepseek-harness", "dsh", "dsh-plugin", "magpie", "magpie-gui", "model-router", "llm-gateway", "gui"],
+  "keywords": ["deepseek-harness", "dsh", "dsh-plugin", "magpie", "magpie-gui", "model-management", "model-router", "llm-gateway", "gui"],
   "homepage": "https://github.com/MuChen969/dsh-magpie-gui#readme",
   "repository": {
     "type": "git",
@@ -17,15 +17,14 @@
   "bugs": {
     "url": "https://github.com/MuChen969/dsh-magpie-gui/issues"
   },
-  "engines": {
-    "dsh": "^0.4.0-rc.1"
-  },
   "publishConfig": {
     "access": "public"
   },
   "exports": {
     ".": "./index.js",
     "./client": "./client/index.js",
+    "./magpie-engine.js": "./magpie-engine.js",
+    "./uninstall-watch.js": "./uninstall-watch.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"

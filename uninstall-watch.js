@@ -1,3 +1,3 @@
-export { BUNDLE_PACKAGE } from './uninstall/constants.js'
-export { beginPluginInstance, currentPluginGeneration } from './uninstall/generation.js'
-export { createUninstallWatch } from './uninstall/watch.js'
+export { BUNDLE_PACKAGE } from './uninstall/uninstall-constants.js'
+export { beginPluginInstance, currentPluginGeneration } from './uninstall/instance-generation.js'
+export { createUninstallWatch } from './uninstall/uninstall-watch.js'

@@ -26,7 +26,7 @@
 | **🖥️ Official workbench, untouched** | A **Magpie GUI** entry in the sidebar opens the official Magpie Web GUI in an iframe in the main area — providers, Agents, routes, gateways, usage, masking and plugins, all identical to upstream. The shell follows DSH's light/dark theme and interface language. |
 | **🔐 Browser sign-in compatibility** | When you start a subscription sign-in such as Gemini CLI in the embedded Magpie GUI, the sign-in page opens in your default browser and the UI enters its normal waiting-for-authorization state. The iframe popup sandbox and DSH Desktop's `window.open` handling are bridged so the misleading "Your browser blocked the sign-in page" notice no longer appears; genuine popup blocking in a normal browser still shows the native notice. |
 | **📁 Native Windows folder picker** | In Magpie's **Sync & backup → Data folder → Move…**, clicking **Choose a folder…** opens Windows' modern native `IFileOpenDialog` picker. After you choose a folder, the plugin restarts the engine to apply the move and refreshes the UI; Magpie leaves links at the old location, and **Move back** is supported too. Other platforms, or an unavailable system picker, keep the official Web-mode prompt. |
-| **📦 Manual install, on demand** | Nothing is downloaded when the plugin activates. Open **Magpie GUI → Bundle settings** (gear button in the sidebar panel) and click **Install engine** to fetch the platform binary from official GitHub and verify it against the official `SHA256SUMS` (rejecting on mismatch). Already-verified local copies are reused; a binary replaced by the engine's self-update is accepted only if it matches the official `SHA256SUMS` for the reported version. |
+| **📦 Manual install, on demand** | Nothing is downloaded when the plugin activates. Open DSH's official **Plugins → Magpie GUI → Settings** page and click **Install engine** to fetch the platform binary from official GitHub and verify it against the official `SHA256SUMS` (rejecting on mismatch). Already-verified local copies are reused; a binary replaced by the engine's self-update is accepted only if it matches the official `SHA256SUMS` for the reported version. |
 | **🔁 GitHub mirror acceleration** | Set a mirror URL prefix to speed up binary downloads; it persists after saving. Invalid addresses are rejected with a message instead of being silently cleared. For security, release metadata and checksums always come from official GitHub — a mirror cannot influence verification. |
 | **🧩 Isolated built-in instance** | The engine runs in a DSH-managed private directory `~/.dsh/Magpie-Engine`. It reuses its previous gateway port when possible so the DSH connection keeps working, never calls or interferes with any external Magpie installation, clears stale engines left by the same data directory before starting, and prevents multiple DSH processes from running engines on that directory at the same time. |
 | **⚡ Auto-start with DSH** | When installed, the engine starts automatically on every DSH launch; when absent, startup is skipped (no silent download). Manual start/stop and on-demand start when opening the workbench are also supported. |
@@ -40,7 +40,7 @@ The UI follows DSH's official design language: controls are built on host tokens
 
 ## 📦 Installation
 
-Applies to DeepSeek Harness (DSH) `0.4.x` (including the `0.4.0-rc.1` prerelease; `engines.dsh: ^0.4.0-rc.1`, i.e. ≥ 0.4.0-rc.1 and < 0.5.0). Both DSH Web and DSH Desktop are supported.
+Applies to DeepSeek Harness (DSH); both DSH Web and DSH Desktop are supported, and verified live on DSH `0.4.1-alpha.1`. No `engines.dsh` restriction is declared, so any DSH version can attempt to load the plugin (older versions may have partial incompatibility due to host API differences).
 
 > This package is a DSH plugin installed through DSH's plugin manager. It is not a standalone Node CLI and does not need `npm install` in a project or globally.
 
@@ -60,7 +60,7 @@ dsh plugin --profile web add dsh-magpie-gui
 To pin the version:
 
 ```sh
-  dsh plugin --profile web add dsh-magpie-gui@1.0.5
+  dsh plugin --profile web add dsh-magpie-gui@1.0.6
 ```
 
 To update:
@@ -89,7 +89,7 @@ If the npm package is temporarily unavailable or you want to follow the reposito
 Installing the plugin and installing the engine are two separate steps; installing the plugin alone never downloads the engine.
 
 1. Open **Magpie GUI** in the sidebar.
-2. Click the gear button to open **Bundle settings**, then click **Install engine** under engine actions.
+2. Open DSH's official **Plugins → Magpie GUI → Settings** page, then click **Install engine** under engine actions.
 3. Wait for the download and verification from official GitHub to finish (~100 MB).
 4. After installation, click **Start engine**, or open Magpie GUI to start it on demand; configure models through the official GUI's "Connect to DeepSeek Harness" feature.
 
@@ -97,20 +97,20 @@ Installing the plugin and installing the engine are two separate steps; installi
 
 | Symptom | Fix |
 |---|---|
-| `dsh-magpie-gui` is not found in the plugin panel | Enter the full package name; or use the exact version `dsh-magpie-gui@1.0.5` / the Git URL. |
+| `dsh-magpie-gui` is not found in the plugin panel | Enter the full package name; or use the exact version `dsh-magpie-gui@1.0.6` / the Git URL. |
 | No Magpie GUI entry in the sidebar after installation | Make sure the plugin is enabled; fully quit and reopen DSH Desktop, or restart `dsh web` and refresh the page. |
-| The workbench says the engine is not installed | Open **Magpie GUI → Bundle settings → Install engine**; the plugin never downloads the engine automatically. |
-| The engine download is slow or fails | Configure a working GitHub mirror in Bundle settings and retry; official GitHub must still be reachable (for checksums). |
+| The workbench says the engine is not installed | Open official **Plugins → Magpie GUI → Settings → Install engine**; the plugin never downloads the engine automatically. |
+| The engine download is slow or fails | Configure a working GitHub mirror on the official plugin settings page and retry; official GitHub must still be reachable (for checksums). |
 
 ---
 
 ## 🚀 Usage
 
-1. **Install the engine**: click **Install engine** in **Magpie GUI → Bundle settings** to download and verify the official Magpie binary from GitHub (~100 MB); the button is disabled once installed (uninstall first to reinstall).
+1. **Install the engine**: open official **Plugins → Magpie GUI → Settings** and click **Install engine** to download and verify the official Magpie binary from GitHub (~100 MB); the button is disabled once installed (uninstall first to reinstall).
 2. **Configure a mirror** (optional): if the official download is slow, set a mirror prefix under **GitHub mirror** and save. Only `https://` prefixes on public domain names are accepted (no credentials, no query string or fragment, no IP literals); invalid input fails with a message. Note: release metadata and `SHA256SUMS` always come from official GitHub, so the official address must be reachable — the mirror only accelerates the binary download.
 3. **Start the engine**: click **Start engine** after the download, or open the sidebar **Magpie GUI** to start it on demand.
 4. **Configure models**: use the official GUI's "Connect to DeepSeek Harness" feature — the official integration writes the `magpie-ai` provider and sets the default model. The plugin never modifies any model routes.
-5. **Uninstall only the engine**: **Uninstall engine** on the settings panel removes the binary and private data but **keeps** the GitHub mirror config, so you can reinstall later. Clicking it while an install is running aborts the download immediately.
+5. **Uninstall only the engine**: **Uninstall engine** on the official plugin settings page removes the binary and private data but **keeps** the GitHub mirror config, so you can reinstall later. Clicking it while an install is running aborts the download immediately.
 6. **Uninstall the plugin**: remove it from the DSH plugin panel. It cleans `~/.dsh/Magpie-Engine` and `~/.dsh/dsh-magpie-settings.json` automatically, leaving no residue. Cleanup runs after a quiet window of about 1.5 seconds once the removal settles; if DSH exits before that, delete the leftover files manually. If the plugin was disabled and DSH was restarted in between, the dormant watcher ended with the process: re-enable the plugin once before removing it, or delete those paths manually.
 7. **Move the data folder (optional)**: in the Magpie GUI, open **Settings → Sync & backup → Data folder** and click **Move…**, then **Choose a folder…**. On Windows this opens the modern native folder picker; after you choose a folder, the plugin restarts the engine and refreshes the UI. Magpie moves its config and cache into a `magpie` folder inside the chosen directory and leaves links at the old location. Use **Move back** in the same place to restore them later.
 
@@ -153,7 +153,7 @@ All interfaces accept only loopback addresses (`127.0.0.1` / `localhost`). On to
 | Symptom | Explanation & fix |
 |---|---|
 | Engine download is slow or fails | Configure a working GitHub mirror prefix; official GitHub must still be reachable (for checksums). |
-| The workbench says the engine is not installed | Click **Install engine** in the panel — it opens this plugin's **Bundle settings** panel, where you click **Install engine**. |
+| The workbench says the engine is not installed | Open DSH's official **Plugins → Magpie GUI → Settings** page and click **Install engine**. |
 | Files remain after uninstall | Uninstall cleans the engine, data and mirror config; on Windows a brief file lock is retried. When cleanup cannot be confirmed (data directory still locked, or DSH exits before cleanup finishes) the plugin keeps the data and says so in the log; remove again later or delete `~/.dsh/Magpie-Engine` and `~/.dsh/dsh-magpie-settings.json` manually. |
 | Saving a mirror reports it is invalid | Mirrors must be `https://` prefixes on public domain names; `http://`, IP literals, `localhost`, `.local`/`.internal` and similar are rejected without saving and the previous setting stays in effect. |
 | Another Magpie plugin detected | This plugin uses a fully separate built-in instance (own directory and gateway port), so there is no conflict; decide for yourself whether you need two instances. |
@@ -170,25 +170,32 @@ All interfaces accept only loopback addresses (`127.0.0.1` / `localhost`). On to
 ```
 dsh-magpie-gui/
 ├── index.js               # Host entry: exports inject / apply
-├── host/                  # Host modules: routes, settings, HTTP guard, auto-start, uninstall cleanup
+├── host/                  # Host modules (formal full-word names): routes, settings store, HTTP response, auto-start, runtime
 ├── magpie-engine.js       # Engine entry: compatibility exports
-├── engine/                # Engine modules: mirror check, download verify, process & lock, proxy, HTML rewrite, native folder picker
+├── engine/                # Engine modules (formal full-word names): binary download/verification, mirror & IP validation, process & lock, reverse proxy, HTML rewrite, native folder picker
 ├── uninstall-watch.js     # Uninstall watcher entry: compatibility exports
 ├── uninstall/             # Uninstall watcher modules: event state machine & instance generation
 ├── client/                # Client directory (package.json exports["./client"] → client/index.js)
 │   ├── index.js           # Entry: slot registration, locale & appearance bridge
-│   ├── client.state.js    # Shared state and translate function
-│   ├── client.constants.js # UI primitives, constants and error code maps
-│   ├── client.locale.js   # Chinese / English dictionaries
-│   ├── client.icons.js    # Icon components
-│   ├── client.styles.js   # Styles and button class names
-│   ├── client.api.js      # Backend API helpers
-│   ├── client.appearance.js # Theme / locale bridge and panel switching
-│   ├── client.status.js   # Engine status and sidebar status dot
-│   ├── client.dialog.js   # Uninstall confirmation dialog
-│   ├── client.install-card.js # Bundle settings card
-│   └── client.panels.js   # Workbench and settings panels
+│   ├── client.shared-state.js       # Shared state and translate function
+│   ├── client.ui-constants.js       # UI primitives, constants and error code maps
+│   ├── client.localization.js       # Chinese / English dictionaries
+│   ├── client.icon-components.js    # Icon components
+│   ├── client.style-definitions.js  # Styles and button class names
+│   ├── client.backend-api.js        # Backend API helpers
+│   ├── client.appearance-bridge.js  # Theme / locale bridge
+│   ├── client.status-indicator.js   # Engine status and sidebar status dot
+│   ├── client.uninstall-dialog.js   # Uninstall confirmation dialog
+│   ├── client.settings-controller.js # Settings state and actions
+│   ├── client.engine-status-section.js # Engine status display
+│   ├── client.mirror-settings-section.js # Mirror settings display
+│   ├── client.engine-actions-section.js # Engine actions display
+│   ├── client.download-progress.js  # Download progress display
+│   ├── client.settings-card.js      # Settings card composition
+│   ├── client.bundle-settings-page.js # Official plugins.bundle.config entry
+│   └── client.workbench-panels.js   # Workbench panel
 ├── cordis.patch.yml       # DSH Loader patch
+├── docs/DETAIL.md         # Plugin detail guide and security boundaries
 ├── locale/                # Chinese & English display metadata
 ├── icon.svg               # Plugin icon
 ├── README.md              # Default docs (Chinese, this file's counterpart)
@@ -196,7 +203,7 @@ dsh-magpie-gui/
 └── CHANGELOG.md           # Release history
 ```
 
-> The `client/client.*.js` naming and sibling layout follow the DSH Client chunk contract: the entry `client/index.js` declares dependencies via `__ModuleLoader__.load({ id: 'dsh-magpie-gui', deps: ['./client.<name>.js'] })`, and DSH loads those chunks from the entry's directory.
+> All modules use formal full-word kebab-case names. The `client/client.*.js` naming and sibling layout follow the DSH Client chunk contract: the entry `client/index.js` declares dependencies via `__ModuleLoader__.load({ id: 'dsh-magpie-gui', deps: ['./client.<name>.js'] })`, and DSH loads those chunks from the entry's directory.
 
 ## Changelog
 
